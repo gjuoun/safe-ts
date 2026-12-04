@@ -1,0 +1,38 @@
+import type { Finalizer, Scope } from "../scope.ts";
+
+type DefectHandler = (defect: unknown) => void;
+
+const scopeStack: Scope[] = [];
+
+let defectHandler: DefectHandler | undefined;
+
+export function defer(cleanup: () => void): void {
+	const top = scopeStack[scopeStack.length - 1];
+	if (top === undefined) {
+		throw new Error("safe-ts ui: defer requires an ambient scope");
+	}
+	const finalizer: Finalizer = () => cleanup();
+	top.add(finalizer);
+}
+
+export function pushScope(scope: Scope): void {
+	scopeStack.push(scope);
+}
+
+export function popScope(): void {
+	scopeStack.pop();
+}
+
+export function currentDefectHandler(): DefectHandler | undefined {
+	return defectHandler;
+}
+
+export function setDefectHandler(handler: DefectHandler | undefined): DefectHandler | undefined {
+	const previous = defectHandler;
+	defectHandler = handler;
+	return previous;
+}
+
+export function fallbackDefectReport(defect: unknown): void {
+	console.error("safe-ts ui: component died", defect);
+}
