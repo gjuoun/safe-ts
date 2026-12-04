@@ -19,7 +19,7 @@ the exit code.
 | biome | `biome check .` | lint + format (single `biome.json`), plus the `no-as` plugin |
 | no-as | `biome check .` + `rules/no-as.grit` | zero `as` assertions in `examples/` and `benchmark/` |
 | no-comments | `scripts/no-comments.ts` | zero comments in source (see below) |
-| test | `bun test` | behavior, 118 tests |
+| test | `bun test` | behavior, 156 tests |
 | docs:check | `scripts/doc-check.ts` | every ```ts block in docs/ + README compiles |
 
 ## No comments in source
@@ -46,9 +46,10 @@ rather than imported from the workspace's `@workspace/guardrail` because this re
 
 ## Layout
 
-- `src/` — the library, nine modules, one entry `index.ts`
+- `src/` — the library: core modules, `src/signal.ts` (the reactive layer), one entry `index.ts`
+- `src/ui/` — DOM rendering: `insert`, `props`, `component`, `render`, `defer`, `jsx-runtime`, one entry `ui/index.ts`
 - `docs/en`, `docs/zh` — nine-chapter tutorial, compiled by `docs:check`
-- `examples/` — runnable, compiled by `docs:check` like the docs
+- `examples/` — runnable, compiled by `docs:check` like the docs; `examples/ui/` is the browser demo
 - `test/` — `bun test`; `test/types/` is type-asserted via `assertType`
 - `benchmark/` — safe-ts vs Effect lanes; `bun run bench`
 - `scripts/` — `guardrail.ts`, `no-comments.ts`, `doc-check.ts`, `build.ts`
@@ -61,6 +62,10 @@ rather than imported from the workspace's `@workspace/guardrail` because this re
 - `Pipe` is seven ops: `timeout, retry, defer, scoped, catchTag,
   uninterruptible, interruptible`
 - `Outcome` is four arms: `success | fail | die | interrupt`
+- `src/signal.ts` adds the reactive graph: `signal`, `computed`, `task`,
+  `watch`, `batch`, `untrack`, `Mount`
+- `src/ui` renders it: `insert`, `materialize`, `Safe.component`, `render`,
+  JSX through `safe-ui/jsx-runtime` — no VDOM, components run once
 - No fibers, no scheduler loop, no R channel — dependencies are constructor args
 
 ## Non-negotiables

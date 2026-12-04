@@ -9,6 +9,10 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
+		},
+		"./ui": {
+			"types": "./dist/ui.d.ts",
+			"import": "./dist/ui.js"
 		}
 	},
 	"files": [
@@ -59,6 +63,7 @@
 		"@biomejs/biome": "2.5.10",
 		"@types/bun": "latest",
 		"dts-bundle-generator": "10",
+		"happy-dom": "^21.0.4",
 		"typescript": "5.9.3"
 	}
 }
