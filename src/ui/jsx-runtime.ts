@@ -15,7 +15,8 @@ function renderJsx(tag: unknown, props: Record<string, unknown>): Node {
 	if (typeof tag === "string") return buildElement(tag, props);
 	if (tag === Fragment) {
 		const fragment = document.createDocumentFragment();
-		bindChildren(fragment, props["children"]);
+		const { children } = props;
+		bindChildren(fragment, children);
 		return fragment;
 	}
 	if (typeof tag === "function") {
@@ -38,7 +39,8 @@ function buildElement(tag: string, props: Record<string, unknown>): Node {
 		if (key === "children" || value === undefined || value === null) continue;
 		setProp(el, key, value);
 	}
-	bindChildren(el, props["children"]);
+	const { children } = props;
+	bindChildren(el, children);
 	return el;
 }
 
@@ -65,9 +67,9 @@ export function jsxDEV(tag: unknown, props: unknown): Node {
 }
 
 export namespace JSX {
-	export type Element = Node | Safe<ChildValue, unknown>;
+	export type Element = Node;
 	export interface ElementChildrenAttribute {
-		children: {};
+		children: unknown;
 	}
 	export interface IntrinsicElements {
 		[tag: string]: Record<string, unknown>;
