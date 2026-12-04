@@ -77,6 +77,72 @@ seven ops, one fold (`Safe.pipe` / `.pipe`). Each is `exec` plus a signal,
 a timer or a batch; none needs a fiber loop. `fork`/`join` is the one that
 does, and it stays out.
 
+## The signal layer
+
+`src/signal.ts` is a dependency graph, not a fiber: `signal`/`computed`/`watch`
+are nodes, reads register on an observer stack, writes mark downstream and
+flush. `batch` defers the flush so an observer sees the end state; `untrack`
+reads without registering; `peek` and `subscribe` are host-protocol ports
+(`useSyncExternalStore` glue), not user API. `watch` is the only manual
+endpoint — `insert` and `materialize` are its engine, and an `effect` export
+is deliberately absent.
+
+Propagation is push-mark + pull-recompute: a write marks transitively dirty
+computeds and enqueues live watchers; a watcher's read recomputes whatever
+it still needs, so every observer sees post-write state — a diamond notifies
+each observer once per flush, a cycle throws at read. A computed left dirty
+with no subscribers is swept off its sources at flush end: unread demand is
+no demand, and the next read re-links from scratch. Activation and release
+are deferred to microtasks so an observer re-run never observes its own
+churn.
+
+`task(fn)` hangs a `Safe` in the graph as `Mount<A, E>` —
+`initial | pending(previous?) | Outcome`. Lazy by subscription: the first
+tracked reader activates a run (zero-argument `fn` only; an argument-taking
+`fn` waits for `task.call(args)`, which runs imperatively and writes back),
+the last unsubscriber aborts the in-flight run, and a dependency change
+aborts the old run and starts a new one with `pending.previous` carrying the
+last settled outcome. Interrupted outcomes are discarded — they are the
+side effect of a parent abort, not UI state — so races resolve themselves.
+`Mount` adds no new error type: the four `Outcome` arms are the state space.
+
+## The UI rendering layer
+
+`src/ui/` is Solid-shaped, not React-shaped: no VDOM, no diff, no re-runs.
+Components run once; a dynamic point is `insert(parent, accessor)` — a
+`watch` whose region lives between two comment nodes and is replaced in
+place, so arrays and fragments swap correctly. Function-valued props take
+the same path through `setProp`; `on*` props are event listeners instead.
+JSX compiles with TypeScript's own automatic runtime — the demo points
+`jsxImportSource` at `safe-ui`, resolved through `tsconfig` `paths` to
+`src/ui/jsx-runtime.ts` (which also answers `jsx-dev-runtime` for bundlers)
+— and the convention is explicit: a dynamic slot receives the accessor
+itself, `{count}`, never the value `{count()}`.
+
+`Safe.component(fn)` — the ui entry re-exports the core `Safe` class
+extended with `component` — turns a generator into `Safe<Node, E>`, one
+fresh scope per materialized instance. `materialize` wraps that Safe in a
+`task` and maps the Mount arms onto the region: `initial` and `pending`
+render the `onSuspense` slot, `success` renders the node, `fail` renders
+`onFail` — required by type whenever `E` is not `never`; consume `E` first
+(`catchTag`) or give the slot — and `die` reports through `render`'s
+`onDefect` (falling back to `console.error`) and renders `onDie` or an empty
+slot. Containment happens at that mount point and nowhere else: plain
+`Safe.try` bodies keep safe-ts's die semantics, and a runtime fail with no
+`onFail` (an untyped caller) is reported and rendered empty rather than
+thrown, so an async settle never becomes an unhandled rejection.
+
+Scope ownership is ambient: `materialize` pushes a fresh `Scope` around the
+component's synchronous body, so `defer`, `insert` watches and event
+listeners bind to the instance, and closing that scope — when the arm is
+replaced or the region is torn down — releases them in cascade. The stack
+exists only in synchronous windows: a component resumed after an async
+`yield*` is outside it, and registering there throws; async components
+fetch first and render statically, reactive refresh belongs to `task`.
+`render` pushes the run's root scope the same way, so the tree lives
+exactly as long as the run that mounted it — the mount idiom therefore
+ends in a `Safe` that never settles until abort.
+
 ## No comments in source
 
 By rule (`bun run lint` → `scripts/no-comments.ts`), .ts files carry no

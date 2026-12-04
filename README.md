@@ -60,6 +60,25 @@ await Runtime.run(getUser("u1"));
 
 </details>
 
+## Signal and UI layer
+
+The same `Safe` drives a reactive layer and a minimal DOM renderer: `signal`/
+`computed`/`task`/`watch` for the dependency graph, `render`/`materialize`/
+`Safe.component` for the tree. No VDOM, components run once, dynamic slots
+take accessors; `fail` is a required mount-point slot whenever `E` is not
+`never`, and `die` is contained and reported at the same boundary. See
+[examples/ui](./examples/ui) and [ARCHITECTURE.md](./ARCHITECTURE.md).
+
+```ts
+import { signal, watch } from "@gjuoun/safe-ts";
+
+const count = signal(0);
+const unsub = watch(() => count() * 2, (value) => console.log(value));
+count(5);
+unsub();
+```
+
+The UI surface ships as the `@gjuoun/safe-ts/ui` subpath export.
 ## Measured
 
 Twelve timed scenarios, both libraries building the program per call, five trials, a

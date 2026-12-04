@@ -36,3 +36,5 @@ export { Runtime } from "./runtime.ts";
 export { type RunOptions, Safe, type SafeOp } from "./safe.ts";
 export type { Scheduler } from "./scheduler.ts";
 export type { Finalizer } from "./scope.ts";
+export type { Computed, Mount, Signal, Task } from "./signal.ts";
+export { batch, computed, signal, task, untrack, watch } from "./signal.ts";
