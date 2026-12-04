@@ -281,3 +281,52 @@ test("jsx builds elements with props and children", async () => {
 	expect(node.textContent).toBe("n:2");
 	await unmount();
 });
+
+test("ref callback fires synchronously with the created element", async () => {
+	const refs: Element[] = [];
+	const connected: boolean[] = [];
+	const { node, unmount } = mountTree(() =>
+		jsx("input", {
+			ref: (el: Element) => {
+				refs.push(el);
+				connected.push(el.isConnected);
+			},
+		}),
+	);
+	expect(refs.length).toBe(1);
+	expect(refs[0]).toBe(node as Element);
+	expect(connected).toEqual([false]);
+	await unmount();
+});
+
+test("defer inside a ref callback binds to the component scope", async () => {
+	const events: string[] = [];
+	const Widget = component(function* () {
+		const root = document.createElement("div");
+		root.textContent = "widget";
+		setProp(root, "ref", (el: Element) => {
+			events.push(`mounted:${el === root}`);
+			defer(() => events.push("unmounted"));
+		});
+		return root;
+	});
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		box.append(materialize(Widget()));
+		return box;
+	});
+	await settle();
+	expect(node.textContent).toBe("widget");
+	expect(events).toEqual(["mounted:true"]);
+	await unmount();
+	expect(events).toEqual(["mounted:true", "unmounted"]);
+});
+
+test("ref object-box assigns current", async () => {
+	const box: { current?: Element } = {};
+	const { node, unmount } = mountTree(() => jsx("input", { ref: box }));
+	const input = node as Element;
+	expect(box.current).toBe(input);
+	await unmount();
+	expect(box.current).toBe(input);
+});

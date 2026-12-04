@@ -112,7 +112,9 @@ side effect of a parent abort, not UI state — so races resolve themselves.
 Components run once; a dynamic point is `insert(parent, accessor)` — a
 `watch` whose region lives between two comment nodes and is replaced in
 place, so arrays and fragments swap correctly. Function-valued props take
-the same path through `setProp`; `on*` props are event listeners instead.
+the same path through `setProp`; `on*` props are event listeners instead; a
+`ref` prop is neither — its callback or box runs synchronously with the fresh
+element, so a `defer` inside it binds to the component's own scope.
 JSX compiles with TypeScript's own automatic runtime — the demo points
 `jsxImportSource` at `safe-ui`, resolved through `tsconfig` `paths` to
 `src/ui/jsx-runtime.ts` (which also answers `jsx-dev-runtime` for bundlers)

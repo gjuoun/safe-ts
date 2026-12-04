@@ -24,7 +24,7 @@ walkthrough is [11-getting-started-ui.md](./11-getting-started-ui.md).
 | module | role |
 |---|---|
 | `insert.ts` | `insert(parent, child, marker?)` — the one binding primitive; `materialize(safe, slots)` — Safe → live region |
-| `props.ts` | `setProp` — reactive class/attribute props, `on*` event listeners |
+| `props.ts` | `setProp` — reactive class/attribute props, `on*` event listeners, `ref` callback/box |
 | `component.ts` | `Safe.component(fn)` — generator body → `Safe<Node, E>`, one scope per instance |
 | `defer.ts` | the ambient scope stack, `defer`, the defect handler chain |
 | `render.ts` | `render(input, { onDefect? })` — root scope for a tree |
@@ -54,8 +54,8 @@ unsub();
 
 **An ambient scope stack.** `render` pushes the run's root scope;
 `materialize` pushes a fresh scope around each component's synchronous body.
-Everything that registers — `defer`, `insert` watches, event listeners —
-binds to the top of that stack, so teardown cascades: abort the run and the
+Everything that registers — `defer`, `insert` watches, event listeners, `ref`
+callbacks — binds to the top of that stack, so teardown cascades: abort the run and the
 tree's subscriptions, tasks and DOM detachments all fire. The stack exists
 only in synchronous windows; registering after an async `yield*` resumes
 throws.

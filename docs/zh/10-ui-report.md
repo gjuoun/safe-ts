@@ -22,7 +22,7 @@
 | 模块 | 职责 |
 |---|---|
 | `insert.ts` | `insert(parent, child, marker?)` —— 唯一的绑定原语；`materialize(safe, slots)` —— Safe → 活区域 |
-| `props.ts` | `setProp` —— 响应式 class/属性 prop，`on*` 事件监听 |
+| `props.ts` | `setProp` —— 响应式 class/属性 prop，`on*` 事件监听，`ref` 回调/盒子 |
 | `component.ts` | `Safe.component(fn)` —— generator 体 → `Safe<Node, E>`，每实例一个 scope |
 | `defer.ts` | ambient scope 栈、`defer`、缺陷上报链 |
 | `render.ts` | `render(input, { onDefect? })` —— 整棵树的 root scope |
@@ -51,7 +51,7 @@ unsub();
 
 **ambient scope 栈。** `render` 压入 run 的 root scope；`materialize` 在每个
 组件的同步体周围压入新 scope。所有注册动作 —— `defer`、`insert` 的
-watch、事件监听 —— 落在栈顶，于是级联退订：abort 这个 run，整棵树的
+watch、事件监听、`ref` 回调 —— 落在栈顶，于是级联退订：abort 这个 run，整棵树的
 订阅、task 与 DOM 卸载一起触发。栈只在同步区间成立；async `yield*`
 恢复之后注册会抛错。
 

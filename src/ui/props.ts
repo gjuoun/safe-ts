@@ -2,6 +2,14 @@ import { watch } from "../signal.ts";
 import { defer } from "./defer.ts";
 
 export function setProp(el: Element, key: string, value: unknown): void {
+	if (key === "ref") {
+		if (typeof value === "function") {
+			(value as (el: Element) => void)(el);
+			return;
+		}
+		(value as { current?: Element }).current = el;
+		return;
+	}
 	if (typeof value === "function") {
 		if (key.length > 2 && key.startsWith("on")) {
 			const type = key.slice(2).toLowerCase();

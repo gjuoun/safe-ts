@@ -193,6 +193,44 @@ slots. The same rule holds for props: `class={theme}` binds,
 `class={theme()}` does not. The automatic thunk-wrapping transform is a
 future compiler upgrade; the runtime contract is the function itself.
 
+## `ref`: element access without escaping the model
+
+`ref` is not an attribute — `setProp` intercepts it. A function value runs
+synchronously with the freshly created element (not yet inserted, Solid's
+timing); an object value gets `current` assigned:
+
+```tsx
+const input: { current?: HTMLInputElement } = {};
+
+const Form = Safe.component(function* () {
+	return (
+		<main>
+			<input ref={input} />
+			<input ref={(el) => el.focus()} />
+		</main>
+	);
+});
+```
+
+The payoff is third-party glue. A ref callback runs inside the component's
+synchronous body, so a `defer` inside it registers on the component's own
+scope — the cleanup fires exactly when that component leaves the tree:
+
+```tsx
+const Chart = Safe.component(function* () {
+	return (
+		<canvas
+			ref={(el) => {
+				const chart = new ChartLibrary(el, { data: series() });
+				defer(() => chart.destroy());
+			}}
+		/>
+	);
+});
+```
+
+No `onCleanup`, no `useEffect` return: the scope that owns the element owns
+its teardown.
 ## Where to go next
 
 - [Chapter 10](./10-ui-report.md) — what shipped, semantics, gate evidence

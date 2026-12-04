@@ -186,6 +186,42 @@ export function component<P, Y extends Yieldable>(
 `class={theme()}` 不是。自动包 thunk 的转换是以后的编译器升级项；运行时
 的契约就是这个函数本身。
 
+## `ref`：不逃出模型的元素访问
+
+`ref` 不是属性 —— `setProp` 拦截它。函数值在元素刚创建、尚未插入时同步
+执行（Solid 的时机）；对象值会被赋 `current`：
+
+```tsx
+const input: { current?: HTMLInputElement } = {};
+
+const Form = Safe.component(function* () {
+	return (
+		<main>
+			<input ref={input} />
+			<input ref={(el) => el.focus()} />
+		</main>
+	);
+});
+```
+
+回报在第三方粘合。ref 回调在组件的同步体内执行，所以其中的 `defer` 注册
+到组件自己的 scope —— 组件离开树时，清理恰好触发：
+
+```tsx
+const Chart = Safe.component(function* () {
+	return (
+		<canvas
+			ref={(el) => {
+				const chart = new ChartLibrary(el, { data: series() });
+				defer(() => chart.destroy());
+			}}
+		/>
+	);
+});
+```
+
+没有 `onCleanup`，没有 `useEffect` 返回值：拥有这个元素的 scope 负责它
+的拆除。
 ## 接下来
 
 - [第 10 章](./10-ui-report.md) —— 交付面、语义、门禁证据
