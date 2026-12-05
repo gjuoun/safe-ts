@@ -32,6 +32,7 @@ import {
 } from "./list.ts";
 import { setProp, splitProps, type UseDirectiveArg } from "./props.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
+import { store, unwrap } from "./store.ts";
 
 declare module "@gjuoun/safe-ts" {
 	interface SafeStatics {
@@ -79,7 +80,9 @@ export {
 	Switch,
 	setProp,
 	splitProps,
+	store,
 	toNode,
 	uniqueId,
+	unwrap,
 	use,
 };
