@@ -34,6 +34,12 @@ if (uiJs.includes("class SafeBase")) fail("the ui bundle embeds the core — Saf
 if (!uiJs.includes('from "@gjuoun/safe-ts"'))
 	fail("the ui bundle does not import the core package");
 
+const jsxRuntime = await Bun.file("packages/safe-ui/dist/jsx-runtime.js").text();
+if (jsxRuntime.includes("ambient scope"))
+	fail("jsx-runtime.js carries its own reactive graph — it must re-export ui.js");
+if (!jsxRuntime.includes('from "./ui.js"'))
+	fail("jsx-runtime.js does not re-export ui.js — two module instances would exist");
+
 const coreJs = await Bun.file("packages/safe-ts/dist/internal.js").text();
 if (!coreJs.includes('from "./safe.js"'))
 	fail("dist/internal.js does not re-export from the shared core module");

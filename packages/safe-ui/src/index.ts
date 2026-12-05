@@ -39,7 +39,7 @@ export const Safe = Object.assign(CoreSafe, { component });
 
 export type { Computed, Mount, Signal, Task } from "@gjuoun/safe-ts";
 export { batch, computed, signal, task, untrack, watch } from "@gjuoun/safe-ts";
-export { Fragment, jsx, jsxs } from "./jsx-runtime.ts";
+export { Fragment, jsx, jsxDEV, jsxs } from "./jsx-runtime.ts";
 export type {
 	Child,
 	ChildValue,
