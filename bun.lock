@@ -12,7 +12,7 @@
     },
     "packages/safe-ts": {
       "name": "@gjuoun/safe-ts",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "devDependencies": {
         "@types/bun": "latest",
         "dts-bundle-generator": "10",
@@ -21,13 +21,13 @@
     },
     "packages/safe-ui": {
       "name": "@gjuoun/safe-ui",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "devDependencies": {
         "@gjuoun/safe-ts": "^0.2.0",
         "happy-dom": "^21.0.4",
       },
       "peerDependencies": {
-        "@gjuoun/safe-ts": "^0.2.0",
+        "@gjuoun/safe-ts": "^0.3.0",
       },
     },
   },
@@ -83,6 +83,8 @@
     "ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
 
     "@gjuoun/safe-ts/@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
+
+    "@gjuoun/safe-ui/@gjuoun/safe-ts": ["@gjuoun/safe-ts@0.2.0", "", {}, "sha512-LBpxhgkj7e3nHKu8R3wF+fZK6dYG5y7LytnZeQzy+YPkn5JcWzSSnMloZZGeIl4r91q5xajvNSZ0D5ZjsEbBfQ=="],
 
     "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
