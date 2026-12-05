@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { type Outcome, Runtime, Safe, signal } from "@gjuoun/safe-ts";
+import { type Outcome, Runtime, Safe, signal, watch } from "@gjuoun/safe-ts";
 import { Window } from "happy-dom";
 import {
 	component,
+	computed,
 	contextKey,
 	defer,
 	For,
+	Index,
+	indexArray,
 	insert,
 	Match,
 	mapArray,
@@ -16,7 +19,10 @@ import {
 	Switch,
 	setProp,
 	splitProps,
+	store,
 	toNode,
+	uniqueId,
+	unwrap,
 	use,
 } from "../src/index.ts";
 import { jsx } from "../src/jsx-runtime.ts";
@@ -674,4 +680,186 @@ test("For renders items and falls back when empty", async () => {
 	items([]);
 	expect(node.textContent).toBe("empty");
 	await unmount();
+});
+
+test("use: directive runs on element creation with accessor", async () => {
+	const calls: string[] = [];
+	const directive = (el: Element, arg: () => unknown): void => {
+		calls.push(`${el.nodeName}:${arg()}`);
+	};
+	const { node, unmount } = mountTree(() => jsx("div", { "use:marker": directive }));
+	expect(calls).toEqual(["DIV:" + directive]);
+	expect(node.nodeName).toBe("DIV");
+	await unmount();
+});
+
+test("use: directive tuple passes the argument accessor", async () => {
+	const calls: string[] = [];
+	const tooltip = (el: Element, arg: () => string): void => {
+		el.setAttribute("title", arg());
+		calls.push(`tip:${arg()}`);
+	};
+	const { node, unmount } = mountTree(() => jsx("button", { "use:tooltip": [tooltip, "hello"] }));
+	expect((node as Element).getAttribute("title")).toBe("hello");
+	expect(calls).toEqual(["tip:hello"]);
+	await unmount();
+});
+
+test("uniqueId returns stable unique ids", () => {
+	const a = uniqueId();
+	const b = uniqueId();
+	expect(a).not.toBe(b);
+	expect(a).toMatch(/^safe-\d+$/);
+	expect(a).toBe(a);
+});
+
+test("indexArray keeps nodes stable across duplicate values", async () => {
+	const items = signal<readonly string[]>(["a", "b", "a"]);
+	let renders = 0;
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			indexArray(items, (item, index) => {
+				renders++;
+				const li = document.createElement("li");
+				insert(li, () => `${index}:${item()}`);
+				return li;
+			}),
+		);
+		return box;
+	});
+	const lis = () => [...(node as Element).querySelectorAll("li")];
+	expect(node.textContent).toBe("0:a1:b2:a");
+	const before = lis();
+	items(["a", "a", "a"]);
+	expect(node.textContent).toBe("0:a1:a2:a");
+	expect(renders).toBe(3);
+	expect(lis()[0]).toBe(before[0]);
+	expect(lis()[1]).toBe(before[1]);
+	expect(lis()[2]).toBe(before[2]);
+	await unmount();
+});
+
+test("indexArray closes trailing scopes on shrink", async () => {
+	const items = signal<readonly string[]>(["a", "b", "c"]);
+	const cleanups: string[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			indexArray(items, (item) => {
+				defer(() => cleanups.push(item()));
+				const li = document.createElement("li");
+				li.textContent = item();
+				return li;
+			}),
+		);
+		return box;
+	});
+	items(["a"]);
+	expect(cleanups).toEqual(["c", "b"]);
+	expect((node as Element).querySelectorAll("li").length).toBe(1);
+	await unmount();
+	expect(cleanups).toEqual(["c", "b", "a"]);
+});
+
+test("Index renders positions and falls back when empty", async () => {
+	const items = signal<readonly string[]>([]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		box.append(
+			Index({
+				each: items,
+				fallback: () => "empty",
+				children: (item, index) => {
+					const li = document.createElement("li");
+					insert(li, () => `${index}=${item()}`);
+					return li;
+				},
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("empty");
+	items(["x", "y"]);
+	expect(node.textContent).toBe("0=x1=y");
+	items([]);
+	expect(node.textContent).toBe("empty");
+	await unmount();
+});
+
+test("store tracks nested paths independently", async () => {
+	const state = store({ user: { name: "a", age: 1 }, tag: "x" });
+	const seenName: string[] = [];
+	const seenAge: number[] = [];
+	const unsubName = watch(
+		() => state.user.name,
+		(v) => seenName.push(v),
+	);
+	const unsubAge = watch(
+		() => state.user.age,
+		(v) => seenAge.push(v),
+	);
+	state.user.name = "b";
+	expect(seenName).toEqual(["a", "b"]);
+	expect(seenAge).toEqual([1]);
+	state.user.age = 2;
+	expect(seenAge).toEqual([1, 2]);
+	expect(seenName).toEqual(["a", "b"]);
+	unsubName();
+	unsubAge();
+});
+
+test("store array indices and length are tracked", async () => {
+	const state = store({ items: ["a"] });
+	const seen: string[] = [];
+	const unsub = watch(
+		() => `${state.items.length}:${state.items.join(",")}`,
+		(v) => seen.push(v),
+	);
+	state.items.push("b");
+	expect(seen).toEqual(["1:a", "2:a,b"]);
+	state.items[0] = "z";
+	expect(seen).toEqual(["1:a", "2:a,b", "2:z,b"]);
+	state.items.splice(1, 1);
+	expect(seen[seen.length - 1]).toBe("1:z");
+	unsub();
+});
+
+test("store lazily wraps nested objects without double-proxying", () => {
+	const inner = { v: 1 };
+	const state = store({ inner });
+	expect(state.inner).toBe(state.inner);
+	expect(state.inner).not.toBe(inner);
+	state.inner.v = 9;
+	expect(inner.v).toBe(9);
+});
+
+test("unwrap returns a plain deep copy", () => {
+	const state = store({ user: { name: "a" }, items: [1, 2] });
+	const plain = unwrap(state);
+	expect(plain).toEqual({ user: { name: "a" }, items: [1, 2] });
+	expect(plain.user).not.toBe(state.user);
+	plain.user.name = "mutated";
+	expect(state.user.name).toBe("a");
+	expect(Array.isArray(plain.items)).toBe(true);
+});
+
+test("store writes inside computed readers notify only matching paths", async () => {
+	const state = store({ a: 1, b: 1 });
+	const sum = computed(() => state.a + state.b);
+	const onlyA = computed(() => state.a * 10);
+	const seen: number[] = [];
+	const unsub = watch(
+		() => onlyA(),
+		(v) => seen.push(v),
+	);
+	expect(sum()).toBe(2);
+	state.b = 5;
+	expect(seen).toEqual([10]);
+	expect(sum()).toBe(6);
+	state.a = 2;
+	expect(seen).toEqual([10, 20]);
+	unsub();
 });

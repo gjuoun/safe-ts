@@ -133,14 +133,19 @@ reads without registering; `peek` and `subscribe` are host-protocol ports
 endpoint — `insert` and `materialize` are its engine, and an `effect` export
 is deliberately absent.
 
-Propagation is push-mark + pull-recompute: a write marks transitively dirty
-computeds and enqueues live watchers; a watcher's read recomputes whatever
-it still needs, so every observer sees post-write state — a diamond notifies
-each observer once per flush, a cycle throws at read. A computed left dirty
-with no subscribers is swept off its sources at flush end: unread demand is
-no demand, and the next read re-links from scratch. Activation and release
-are deferred to microtasks so an observer re-run never observes its own
-churn.
+Propagation is push-mark + value-gated recompute: a write marks downstream
+computeds dirty, and each marked computed recomputes immediately — only a
+value that actually changed propagates further, so a recomputation that
+yields the same value (by its comparator) suppresses its whole downstream
+edge. Only computeds with subscribers are ever marked, so the graph's
+laziness is preserved: unread demand is no demand, and a computed orphaned
+mid-mark is swept off its sources at flush end and re-links on next read.
+Diamonds stay glitch-free because reads inside a recompute pull sibling
+dependencies clean before they are visited. Both `signal` and `computed`
+take `{ equals }` — default `Object.is` — the comparator that decides
+whether a write or a recompute counts as a change. A cycle still throws at
+read. Activation and release are deferred to microtasks so an observer
+re-run never observes its own churn.
 
 `task(fn)` hangs a `Safe` in the graph as `Mount<A, E>` —
 `initial | pending(previous?) | Outcome`. Lazy by subscription: the first
@@ -209,6 +214,15 @@ diff, so `index()` reads live positions. An empty list renders the fallback
 (built once, reused). `<For each fallback>` is a fragment carrier that
 inserts one `mapArray` region.
 
+`indexArray` is the positional twin: the entry lives at index `i`, the
+map runs once per position, and each entry holds a private item signal that
+is written in place on every diff — `mapFn(item: () => T, index: number)`
+receives an accessor for the value and a static index. Items are the moving
+part, nodes are not; trailing entries close their scopes when the list
+shrinks. It exists for exactly the case `mapArray` cannot express —
+duplicate or value-equal items, `["a","b","a"]`, where reference identity
+says nothing. `<Index each fallback>` mirrors `<For>`.
+
 Scopes carry a parent link. `pushScope` records the previous top — during
 normal construction that is the enclosing component — and callers that give
 birth at flush time pass the owner explicitly: `materialize` re-arms,
@@ -228,6 +242,35 @@ read, so their dependencies are untracked until they matter.
 `splitProps(props, ...keys)` is the rest-props helper: picked values
 become accessors (functions pass through, statics wrap in `() => v`), the
 rest object is untouched for forwarding.
+
+A prop named `use:name` never becomes an attribute: it names a directive —
+a function invoked once at element creation. A bare function value receives
+`(el, () => value)`; a `[fn, arg]` tuple receives `(el, () => arg)`. It
+is the reusable twin of the `ref` callback: element-attached behavior a
+component composes by prop name rather than by inheritance.
+`uniqueId()` mints stable `safe-N` ids for aria/for wiring — a module
+counter suffices because nothing renders twice for the same tree.
+
+`store(initial)` in `src/store.ts` is the nested fine-grained case the
+signal layer deliberately lacks: a `signal` wrapping an object can only
+swap it whole, so deep reads cannot distinguish `user.name` from
+`user.age`. The store builds on the existing graph instead of beside it —
+a `WeakMap` gives every raw target a per-key `signal(0)` version tick
+(plus one ownKeys tick), reads tick their key's signal inside whatever
+observer is current, and writes bump it. Reads are therefore path-scoped:
+`store.user.name` tracks `name` and `user`, never `age`; a write
+notifies only dependents of that exact key. Nested objects are proxied
+lazily — a raw object wraps on first read through a `WeakMap`-memoized
+proxy, a stored proxy unwraps to raw on write, and the `RAW` symbol escape
+makes re-wrapping a no-op, so identity is stable and nothing double-proxies.
+Array mutation needs no special-casing: `push`/`splice`/`pop` decompose
+into ordinary set traps on index keys plus `length` (index writes past the
+end bump `length` explicitly, since the trap never observes the internal
+length update). `has` and `ownKeys` tick the same table, so `in`,
+`Object.keys` and spread stay reactive. `unwrap(store)` deep-copies to
+plain objects — raw targets, cycle-safe — for serialization and snapshots.
+`produce`/`reconcile` stay unimplemented: exact-key writes plus `batch`
+cover the bulk-update need.
 ## No comments in source
 
 By rule (`bun run lint` → `scripts/no-comments.ts`), .ts files carry no

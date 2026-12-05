@@ -18,7 +18,18 @@ export function splitProps<P extends Record<string, unknown>>(
 	return [picked, rest];
 }
 
+export type UseDirectiveArg<A = unknown> = [(el: Element, arg: () => A) => void, A];
+
 export function setProp(el: Element, key: string, value: unknown): void {
+	if (key.startsWith("use:")) {
+		if (Array.isArray(value)) {
+			const [fn, arg] = value as UseDirectiveArg;
+			fn(el, () => arg);
+			return;
+		}
+		(value as (el: Element, arg: () => unknown) => void)(el, () => value);
+		return;
+	}
 	if (key === "ref") {
 		if (typeof value === "function") {
 			(value as (el: Element) => void)(el);

@@ -4,12 +4,16 @@ import {
 	computed,
 	contextKey,
 	For,
+	Index,
 	provide,
 	render,
 	Safe,
 	Show,
 	signal,
+	store,
 	task,
+	uniqueId,
+	unwrap,
 	use,
 } from "../../src/index.ts";
 
@@ -164,6 +168,72 @@ function UserPanel() {
 	);
 }
 
+const form = store({
+	user: { name: "ada", email: "ada@example.com" },
+	tags: ["eng"],
+});
+
+const nameLabel = uniqueId();
+const emailLabel = uniqueId();
+
+function ProfileForm() {
+	return (
+		<section class="profile">
+			<h3>profile (store)</h3>
+			<label for={nameLabel}>name</label>
+			<input
+				id={nameLabel}
+				value={form.user.name}
+				onInput={(event: Event) => {
+					const input = event.target;
+					if (input instanceof HTMLInputElement) form.user.name = input.value;
+				}}
+			/>
+			<label for={emailLabel}>email</label>
+			<input
+				id={emailLabel}
+				value={form.user.email}
+				onInput={(event: Event) => {
+					const input = event.target;
+					if (input instanceof HTMLInputElement) form.user.email = input.value;
+				}}
+			/>
+			<p data-echo>{() => `editing ${form.user.name} <${form.user.email}>`}</p>
+			<button type="button" onClick={() => console.log(unwrap(form))}>
+				snapshot
+			</button>
+		</section>
+	);
+}
+
+const letters = signal<readonly string[]>(["a", "b", "a"]);
+
+function PositionalList() {
+	return (
+		<section class="positional">
+			<h3>positional list (Index)</h3>
+			<ul>
+				<Index each={letters} fallback={() => <li>empty</li>}>
+					{(letter, index) => (
+						<li>
+							{index} {letter}
+						</li>
+					)}
+				</Index>
+			</ul>
+			<button type="button" onClick={() => letters(["b", "b", "b"])}>
+				dupes
+			</button>
+			<button type="button" onClick={() => letters(["a", "b", "a", "c"])}>
+				grow
+			</button>
+			<button type="button" onClick={() => letters(["a"])}>
+				shrink
+			</button>
+		</section>
+	);
+}
+
 const App = Safe.component(function* () {
 	provide(rosterKey, { title: "Roster" });
 	return (
@@ -177,6 +247,8 @@ const App = Safe.component(function* () {
 				onFail={(error) => <p class="card">card failed: {failText(error)}</p>}
 			/>
 			<Roster />
+			<ProfileForm />
+			<PositionalList />
 		</main>
 	);
 });

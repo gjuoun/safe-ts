@@ -10,6 +10,7 @@ import {
 	type SwitchOptions,
 } from "./control.ts";
 import { defer } from "./defer.ts";
+import { uniqueId } from "./id.ts";
 import {
 	type Child,
 	type ChildValue,
@@ -21,13 +22,17 @@ import {
 import {
 	For,
 	type ForProps,
+	Index,
+	type IndexProps,
 	type ItemValue,
+	indexArray,
 	type ListSource,
 	type MapArrayOptions,
 	mapArray,
 } from "./list.ts";
-import { setProp, splitProps } from "./props.ts";
+import { setProp, splitProps, type UseDirectiveArg } from "./props.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
+import { store, unwrap } from "./store.ts";
 
 declare module "@gjuoun/safe-ts" {
 	interface SafeStatics {
@@ -46,6 +51,7 @@ export type {
 	Component,
 	ContextKey,
 	ForProps,
+	IndexProps,
 	ItemValue,
 	ListSource,
 	MapArrayOptions,
@@ -55,12 +61,15 @@ export type {
 	ShowOptions,
 	SlotProps,
 	SwitchOptions,
+	UseDirectiveArg,
 };
 export {
 	component,
 	contextKey,
 	defer,
 	For,
+	Index,
+	indexArray,
 	insert,
 	Match,
 	mapArray,
@@ -71,6 +80,9 @@ export {
 	Switch,
 	setProp,
 	splitProps,
+	store,
 	toNode,
+	uniqueId,
+	unwrap,
 	use,
 };

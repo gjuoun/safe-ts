@@ -15,6 +15,12 @@ interface Entry {
 	readonly position: Signal<number>;
 }
 
+interface IndexEntry<T> {
+	readonly node: Node;
+	readonly scope: Scope;
+	readonly item: Signal<T>;
+}
+
 export type ListSource<T> = Signal<readonly T[]> | Computed<readonly T[]> | (() => readonly T[]);
 
 export function mapArray<T>(
@@ -66,6 +72,64 @@ export function mapArray<T>(
 		}
 		return nodes;
 	};
+}
+
+export function indexArray<T>(
+	list: ListSource<T>,
+	mapFn: (item: () => T, index: number) => ItemValue,
+	options?: MapArrayOptions,
+): () => Node[] {
+	const owner = currentScope();
+	const entries: IndexEntry<T>[] = [];
+	let fallbackNode: Node | undefined;
+	defer(() => {
+		for (const entry of entries) entry.scope.close(Outcome.interrupt());
+		entries.length = 0;
+	});
+	const read = list as () => readonly T[];
+	return () => {
+		const items = read();
+		while (entries.length > items.length) {
+			entries.pop()?.scope.close(Outcome.interrupt());
+		}
+		const nodes: Node[] = [];
+		for (const [position, item] of items.entries()) {
+			let entry = entries[position];
+			if (entry === undefined) {
+				const scope = new Scope();
+				const itemSignal = signal(item);
+				pushScope(scope, owner);
+				let node: Node;
+				try {
+					node = toNode(mapFn(() => itemSignal(), position));
+				} finally {
+					popScope();
+				}
+				entry = { node, scope, item: itemSignal };
+				entries.push(entry);
+			} else {
+				entry.item(item);
+			}
+			nodes.push(entry.node);
+		}
+		if (nodes.length === 0 && options?.fallback !== undefined) {
+			if (fallbackNode === undefined) fallbackNode = toNode(options.fallback());
+			nodes.push(fallbackNode);
+		}
+		return nodes;
+	};
+}
+
+export interface IndexProps<T> {
+	readonly each: ListSource<T>;
+	readonly fallback?: () => ChildValue;
+	readonly children: (item: () => T, index: number) => ItemValue;
+}
+
+export function Index<T>(props: IndexProps<T>): Node {
+	const carrier = document.createDocumentFragment();
+	insert(carrier, indexArray(props.each, props.children, { fallback: props.fallback }));
+	return carrier;
 }
 
 export interface ForProps<T> {
