@@ -30,6 +30,7 @@ import {
 	type MapArrayOptions,
 	mapArray,
 } from "./list.ts";
+import { type MountHandle, type MountOptions, mount } from "./mount.ts";
 import { setProp, splitProps, type UseDirectiveArg } from "./props.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
 import { store, unwrap } from "./store.ts";
@@ -56,6 +57,8 @@ export type {
 	ListSource,
 	MapArrayOptions,
 	MatchOptions,
+	MountHandle,
+	MountOptions,
 	RenderInput,
 	RenderOptions,
 	ShowOptions,
@@ -74,6 +77,7 @@ export {
 	Match,
 	mapArray,
 	materialize,
+	mount,
 	provide,
 	render,
 	Show,
