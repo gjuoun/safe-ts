@@ -133,14 +133,19 @@ reads without registering; `peek` and `subscribe` are host-protocol ports
 endpoint — `insert` and `materialize` are its engine, and an `effect` export
 is deliberately absent.
 
-Propagation is push-mark + pull-recompute: a write marks transitively dirty
-computeds and enqueues live watchers; a watcher's read recomputes whatever
-it still needs, so every observer sees post-write state — a diamond notifies
-each observer once per flush, a cycle throws at read. A computed left dirty
-with no subscribers is swept off its sources at flush end: unread demand is
-no demand, and the next read re-links from scratch. Activation and release
-are deferred to microtasks so an observer re-run never observes its own
-churn.
+Propagation is push-mark + value-gated recompute: a write marks downstream
+computeds dirty, and each marked computed recomputes immediately — only a
+value that actually changed propagates further, so a recomputation that
+yields the same value (by its comparator) suppresses its whole downstream
+edge. Only computeds with subscribers are ever marked, so the graph's
+laziness is preserved: unread demand is no demand, and a computed orphaned
+mid-mark is swept off its sources at flush end and re-links on next read.
+Diamonds stay glitch-free because reads inside a recompute pull sibling
+dependencies clean before they are visited. Both `signal` and `computed`
+take `{ equals }` — default `Object.is` — the comparator that decides
+whether a write or a recompute counts as a change. A cycle still throws at
+read. Activation and release are deferred to microtasks so an observer
+re-run never observes its own churn.
 
 `task(fn)` hangs a `Safe` in the graph as `Mount<A, E>` —
 `initial | pending(previous?) | Outcome`. Lazy by subscription: the first

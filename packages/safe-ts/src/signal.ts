@@ -45,12 +45,12 @@ function unlink(observer: Subscriber): void {
 }
 
 function propagate(source: SourceNode): void {
-	for (const observer of source.subs) {
+	for (const observer of [...source.subs]) {
 		if (observer instanceof ComputedNode) {
 			if (observer.dirty) continue;
 			observer.dirty = true;
 			marked.add(observer);
-			propagate(observer);
+			if (observer.subs.size > 0) observer.recompute();
 		} else if (observer.alive) {
 			flushQueue.add(observer);
 		}
@@ -145,7 +145,10 @@ function subscribeHost<T>(
 class SignalNode<A> implements SourceNode {
 	readonly subs = new Set<Subscriber>();
 
-	constructor(private current: A) {}
+	constructor(
+		private current: A,
+		private readonly equals: (prev: A, next: A) => boolean = Object.is,
+	) {}
 
 	get(): A {
 		const observer = currentObserver();
@@ -158,10 +161,13 @@ class SignalNode<A> implements SourceNode {
 	}
 
 	set(value: A): void {
-		if (Object.is(value, this.current)) return;
+		if (this.equals(this.current, value)) return;
 		this.current = value;
-		propagate(this);
-		flush();
+		try {
+			propagate(this);
+		} finally {
+			flush();
+		}
 	}
 }
 
@@ -170,36 +176,50 @@ class ComputedNode<A> implements Observer, SourceNode {
 	readonly deps = new Set<SourceNode>();
 	dirty = true;
 	private value!: A;
+	private hasValue = false;
 
-	constructor(readonly fn: () => A) {}
+	constructor(
+		readonly fn: () => A,
+		private readonly equals: (prev: A, next: A) => boolean = Object.is,
+	) {}
 
 	get(): A {
-		if (this.dirty) this.recompute();
+		const value = this.pull();
 		const observer = currentObserver();
 		if (observer !== undefined) link(this, observer);
-		return this.value;
+		return value;
 	}
 
 	peek(): A {
+		return this.pull();
+	}
+
+	private pull(): A {
 		if (this.dirty) this.recompute();
+		if (evalStack.length === 0) flush();
 		return this.value;
 	}
 
-	private recompute(): void {
+	recompute(): void {
 		if (evalStack.includes(this)) {
 			throw new Error("safe-ts signal: computed dependency cycle");
 		}
 		unlink(this);
 		evalStack.push(this);
 		observerStack.push(this);
+		let next: A;
 		try {
-			this.value = this.fn();
+			next = this.fn();
 		} finally {
 			observerStack.pop();
 			evalStack.pop();
 		}
 		this.dirty = false;
 		marked.delete(this);
+		if (this.hasValue && this.equals(this.value, next)) return;
+		this.hasValue = true;
+		this.value = next;
+		propagate(this);
 	}
 }
 
@@ -278,16 +298,22 @@ class TaskNode<A, E, Args extends unknown[]> implements SourceNode {
 		const controller = new AbortController();
 		this.controller = controller;
 		this.mount = { _tag: "pending", previous: this.settled };
-		propagate(this);
-		flush();
+		try {
+			propagate(this);
+		} finally {
+			flush();
+		}
 		Runtime.run(safe, { signal: controller.signal }).then((outcome) => {
 			if (this.controller !== controller) return;
 			this.controller = undefined;
 			if (outcome._tag === "interrupt") return;
 			this.settled = outcome;
 			this.mount = outcome;
-			propagate(this);
-			flush();
+			try {
+				propagate(this);
+			} finally {
+				flush();
+			}
 		});
 	}
 }
@@ -312,8 +338,12 @@ export interface Task<A, E, Args extends unknown[] = []> {
 	call(...args: Args): void;
 }
 
-export function signal<A>(value: A): Signal<A> {
-	const node = new SignalNode(value);
+export interface SignalOptions<A> {
+	readonly equals?: (prev: A, next: A) => boolean;
+}
+
+export function signal<A>(value: A, options?: SignalOptions<A>): Signal<A> {
+	const node = new SignalNode(value, options?.equals);
 	const accessor = (...args: [next?: A]): unknown => {
 		if (args.length === 0) return node.get();
 		node.set(args[0] as A);
@@ -326,8 +356,8 @@ export function signal<A>(value: A): Signal<A> {
 	}) as Signal<A>;
 }
 
-export function computed<A>(fn: () => A): Computed<A> {
-	const node = new ComputedNode(fn);
+export function computed<A>(fn: () => A, options?: SignalOptions<A>): Computed<A> {
+	const node = new ComputedNode(fn, options?.equals);
 	const accessor = (): A => node.get();
 	return Object.assign(accessor, {
 		peek: (): A => node.peek(),

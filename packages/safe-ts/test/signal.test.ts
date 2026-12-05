@@ -193,3 +193,71 @@ test("writing inside a watcher callback settles in the same flush loop", () => {
 	unsubA();
 	unsubB();
 });
+
+test("signal equals option suppresses equal writes", () => {
+	const items = signal<number[]>([1, 2], {
+		equals: (prev, next) => prev.length === next.length && prev.every((v, i) => v === next[i]),
+	});
+	const seen: number[] = [];
+	const unsub = watch(
+		() => items().length,
+		(value) => seen.push(value),
+	);
+	items([1, 2]);
+	expect(seen).toEqual([2]);
+	items([3]);
+	expect(seen).toEqual([2, 1]);
+	unsub();
+});
+
+test("computed equals suppresses downstream on equal recompute", () => {
+	const count = signal(1);
+	const parity = computed(() => count() % 2);
+	const seen: number[] = [];
+	const unsub = watch(
+		() => parity(),
+		(value) => seen.push(value),
+	);
+	count(3);
+	count(5);
+	expect(seen).toEqual([1]);
+	count(2);
+	expect(seen).toEqual([1, 0]);
+	unsub();
+});
+
+test("computed equals option with custom comparator", () => {
+	const items = signal<number[]>([1]);
+	const copy = computed(() => [...items()], {
+		equals: (prev, next) => prev.length === next.length && prev.every((v, i) => v === next[i]),
+	});
+	const seen: number[] = [];
+	const unsub = watch(
+		() => copy(),
+		(value) => seen.push(value.length),
+	);
+	items([1]);
+	items([2]);
+	expect(seen).toEqual([1, 1]);
+	items([2]);
+	expect(seen).toEqual([1, 1]);
+	items([1, 2, 3]);
+	expect(seen).toEqual([1, 1, 3]);
+	unsub();
+});
+
+test("downstream chains still propagate through a suppressed computed", () => {
+	const count = signal(1);
+	const parity = computed(() => count() % 2);
+	const label = computed(() => `parity:${parity()}`);
+	const seen: string[] = [];
+	const unsub = watch(
+		() => label(),
+		(value) => seen.push(value),
+	);
+	count(3);
+	expect(seen).toEqual(["parity:1"]);
+	count(4);
+	expect(seen).toEqual(["parity:1", "parity:0"]);
+	unsub();
+});
