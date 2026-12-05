@@ -1,5 +1,4 @@
-import { Outcome } from "../outcome.ts";
-import { Safe } from "../safe.ts";
+import { Outcome, Safe } from "@gjuoun/safe-ts";
 import { popScope, pushScope, setDefectHandler } from "./defer.ts";
 import { materialize } from "./insert.ts";
 

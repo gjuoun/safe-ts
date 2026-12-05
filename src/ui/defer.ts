@@ -1,4 +1,5 @@
-import type { Finalizer, Scope } from "../scope.ts";
+import type { Finalizer } from "@gjuoun/safe-ts";
+import type { Scope } from "@gjuoun/safe-ts/internal";
 
 type DefectHandler = (defect: unknown) => void;
 

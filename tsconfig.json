@@ -16,11 +16,13 @@
 		"noUncheckedIndexedAccess": true,
 		"types": ["bun"],
 		"jsx": "react-jsx",
-		"jsxImportSource": "safe-ui",
+		"jsxImportSource": "@gjuoun/safe-ui",
 		"paths": {
-			"safe-ui": ["./src/ui/index.ts"],
-			"safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
-			"safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
+			"@gjuoun/safe-ts": ["./src/index.ts"],
+			"@gjuoun/safe-ts/internal": ["./src/internal.ts"],
+			"@gjuoun/safe-ui": ["./src/ui/index.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
 		}
 	},
 	"include": ["src", "test", "examples"]

@@ -1,5 +1,5 @@
-import type { Outcome } from "../outcome.ts";
-import { drive, Safe, type Yieldable, type YieldError } from "../safe.ts";
+import { type Outcome, Safe } from "@gjuoun/safe-ts";
+import { drive, type Yieldable, type YieldError } from "@gjuoun/safe-ts/internal";
 import type { Child, SlotProps } from "./insert.ts";
 
 export type Component<P, E> =

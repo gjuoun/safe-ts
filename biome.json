@@ -2,7 +2,7 @@
 	"$schema": "https://biomejs.dev/schemas/2.5.10/schema.json",
 	"files": {
 		"ignoreUnknown": true,
-		"includes": ["**/*.ts", "**/*.tsx", "**/*.json", "!!**/node_modules", "!!dist"]
+		"includes": ["**/*.ts", "**/*.tsx", "**/*.json", "!!**/node_modules", "!!dist", "!!dist-ui"]
 	},
 	"plugins": ["rules/no-as.grit"],
 	"linter": {

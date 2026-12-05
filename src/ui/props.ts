@@ -1,4 +1,4 @@
-import { watch } from "../signal.ts";
+import { watch } from "@gjuoun/safe-ts";
 import { defer } from "./defer.ts";
 
 export function setProp(el: Element, key: string, value: unknown): void {
