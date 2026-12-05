@@ -675,3 +675,28 @@ test("For renders items and falls back when empty", async () => {
 	expect(node.textContent).toBe("empty");
 	await unmount();
 });
+
+test("use: directive runs on element creation with accessor", async () => {
+	const calls: string[] = [];
+	const directive = (el: Element, arg: () => unknown): void => {
+		calls.push(`${el.nodeName}:${arg()}`);
+	};
+	const { node, unmount } = mountTree(() => jsx("div", { "use:marker": directive }));
+	expect(calls).toEqual([`DIV:${directive}`]);
+	expect(node.nodeName).toBe("DIV");
+	await unmount();
+});
+
+test("use: directive tuple passes the argument accessor", async () => {
+	const calls: string[] = [];
+	const tooltip = (el: Element, arg: () => string): void => {
+		el.setAttribute("title", arg());
+		calls.push(`tip:${arg()}`);
+	};
+	const { node, unmount } = mountTree(() =>
+		jsx("button", { "use:tooltip": [tooltip, "hello"] }),
+	);
+	expect((node as Element).getAttribute("title")).toBe("hello");
+	expect(calls).toEqual(["tip:hello"]);
+	await unmount();
+});
