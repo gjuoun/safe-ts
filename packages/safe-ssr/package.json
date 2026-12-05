@@ -1,0 +1,57 @@
+{
+	"name": "@gjuoun/safe-ssr",
+	"version": "0.3.1",
+	"description": "Server rendering and hydration for @gjuoun/safe-ui — string backend behind host ops, marker grammar, claim-walk hydrate. No VDOM, no diff.",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/types/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./markers": {
+			"types": "./dist/types/markers.d.ts",
+			"import": "./dist/markers.js"
+		},
+		"./hydrate": {
+			"types": "./dist/types/hydrate.d.ts",
+			"import": "./dist/hydrate.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"sideEffects": false,
+	"scripts": {
+		"typecheck": "bunx tsc --noEmit -p tsconfig.json",
+		"test": "bun test",
+		"build": "bun run scripts/build.ts",
+		"check": "bun run typecheck && bun run test",
+		"prepublishOnly": "bun run check && bun run build"
+	},
+	"peerDependencies": {
+		"@gjuoun/safe-ts": "^0.3.1",
+		"@gjuoun/safe-ui": "^0.3.1"
+	},
+	"devDependencies": {
+		"@gjuoun/safe-ts": "^0.3.1",
+		"@gjuoun/safe-ui": "^0.3.1",
+		"happy-dom": "^21.0.4"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/gjuoun/safe-ts.git",
+		"directory": "packages/safe-ssr"
+	},
+	"homepage": "https://github.com/gjuoun/safe-ts/tree/main/packages/safe-ssr#readme",
+	"bugs": {
+		"url": "https://github.com/gjuoun/safe-ts/issues"
+	},
+	"license": "MIT"
+}

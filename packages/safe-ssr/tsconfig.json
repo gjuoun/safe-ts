@@ -1,0 +1,20 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"jsx": "react-jsx",
+		"jsxImportSource": "@gjuoun/safe-ui",
+		"paths": {
+			"@gjuoun/safe-ts": ["../safe-ts/src/index.ts"],
+			"@gjuoun/safe-ts/internal": ["../safe-ts/src/internal.ts"],
+			"@gjuoun/safe-ui": ["../safe-ui/src/index.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["../safe-ui/src/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/host": ["../safe-ui/src/host.ts"],
+			"@gjuoun/safe-ui/defer": ["../safe-ui/src/defer.ts"],
+			"@gjuoun/safe-ui/markers": ["../safe-ui/src/markers.ts"],
+			"@gjuoun/safe-ssr": ["./src/index.ts"],
+			"@gjuoun/safe-ssr/markers": ["./src/markers.ts"],
+			"@gjuoun/safe-ssr/hydrate": ["./src/hydrate.ts"]
+		}
+	},
+	"include": ["src", "test", "examples"]
+}
