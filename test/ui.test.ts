@@ -4,14 +4,17 @@ import { type Outcome, Runtime, Safe } from "../src/index.ts";
 import { signal } from "../src/signal.ts";
 import {
 	component,
+	contextKey,
 	defer,
 	For,
 	insert,
 	mapArray,
 	materialize,
+	provide,
 	render,
 	setProp,
 	toNode,
+	use,
 } from "../src/ui/index.ts";
 import { jsx } from "../src/ui/jsx-runtime.ts";
 
@@ -432,6 +435,111 @@ test("mapArray closes only the leaving item's scope", async () => {
 	expect(cleanups).toEqual([1, 2]);
 });
 
+test("provide and use resolve through nested component scopes", async () => {
+	const theme = contextKey<string>("theme");
+	const seen: string[] = [];
+	const Inner = component(function* () {
+		seen.push(use(theme));
+		return document.createElement("div");
+	});
+	const Outer = component(function* () {
+		provide(theme, "dark");
+		const box = document.createElement("section");
+		box.append(materialize(Inner()));
+		return box;
+	});
+	const { unmount } = mountTree(() => {
+		const box = document.createElement("main");
+		box.append(materialize(Outer()));
+		return box;
+	});
+	await settle();
+	expect(seen).toEqual(["dark"]);
+	await unmount();
+});
+
+test("use returns the nearest registration", async () => {
+	const label = contextKey<string>();
+	const seen: string[] = [];
+	const Inner = component(function* () {
+		seen.push(use(label));
+		return document.createElement("div");
+	});
+	const Middle = component(function* () {
+		provide(label, "middle");
+		const box = document.createElement("div");
+		box.append(materialize(Inner()));
+		return box;
+	});
+	const Outer = component(function* () {
+		provide(label, "outer");
+		const box = document.createElement("section");
+		box.append(materialize(Middle()));
+		return box;
+	});
+	const { unmount } = mountTree(() => {
+		const box = document.createElement("main");
+		box.append(materialize(Outer()));
+		return box;
+	});
+	await settle();
+	expect(seen).toEqual(["middle"]);
+	await unmount();
+});
+
+test("list items resolve context from their owner chain", async () => {
+	const label = contextKey<string>();
+	const seen: string[] = [];
+	const items = signal(["a"]);
+	const Region = component(function* () {
+		provide(label, "ctx");
+		const wrap = document.createElement("div");
+		insert(
+			wrap,
+			mapArray(items, (item) => {
+				seen.push(`${item}:${use(label)}`);
+				const li = document.createElement("li");
+				li.textContent = item;
+				return li;
+			}),
+		);
+		return wrap;
+	});
+	const { unmount } = mountTree(() => {
+		const box = document.createElement("main");
+		box.append(materialize(Region()));
+		return box;
+	});
+	await settle();
+	expect(seen).toEqual(["a:ctx"]);
+	items(["a", "b"]);
+	expect(seen).toEqual(["a:ctx", "b:ctx"]);
+	await unmount();
+});
+
+test("use outside an ambient scope throws", () => {
+	const label = contextKey<string>();
+	expect(() => use(label)).toThrow();
+});
+
+test("use without a provider throws", async () => {
+	const present = contextKey<string>();
+	const missing = contextKey<string>();
+	let thrown: unknown;
+	const Owner = component(function* () {
+		provide(present, "x");
+		try {
+			use(missing);
+		} catch (error) {
+			thrown = error;
+		}
+		return document.createElement("div");
+	});
+	const { unmount } = mountTree(() => materialize(Owner()));
+	await settle();
+	expect(thrown).toBeInstanceOf(Error);
+	await unmount();
+});
 test("mapArray index accessor tracks live positions", async () => {
 	const items = signal(["a", "b"]);
 	const { node, unmount } = mountTree(() => {

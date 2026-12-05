@@ -1,5 +1,6 @@
 import { Safe as CoreSafe } from "@gjuoun/safe-ts";
 import { type Component, component } from "./component.ts";
+import { type ContextKey, contextKey, provide, use } from "./context.ts";
 import { defer } from "./defer.ts";
 import {
 	type Child,
@@ -35,6 +36,7 @@ export type {
 	Child,
 	ChildValue,
 	Component,
+	ContextKey,
 	ForProps,
 	ItemValue,
 	ListSource,
@@ -43,4 +45,17 @@ export type {
 	RenderOptions,
 	SlotProps,
 };
-export { component, defer, For, insert, mapArray, materialize, render, setProp, toNode };
+export {
+	component,
+	contextKey,
+	defer,
+	For,
+	insert,
+	mapArray,
+	materialize,
+	provide,
+	render,
+	setProp,
+	toNode,
+	use,
+};
