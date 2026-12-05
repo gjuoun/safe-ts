@@ -13,6 +13,7 @@ type Manifest = {
 
 const core: Manifest = await Bun.file("packages/safe-ts/package.json").json();
 const ui: Manifest = await Bun.file("packages/safe-ui/package.json").json();
+const ssr: Manifest = await Bun.file("packages/safe-ssr/package.json").json();
 
 if (core.exports?.["./ui"] !== undefined)
 	fail("the core still exports ./ui — two copies could ship");
@@ -51,4 +52,32 @@ const coreJs = await Bun.file("packages/safe-ts/dist/internal.js").text();
 if (!coreJs.includes('from "./safe.js"'))
 	fail("dist/internal.js does not re-export from the shared core module");
 
-console.log("packaging: one core, ui peers on it, one version, no embedded copy");
+if (ssr.peerDependencies?.["@gjuoun/safe-ts"] === undefined)
+	fail("the ssr package has no peer dependency on the core");
+if (ssr.peerDependencies?.["@gjuoun/safe-ui"] === undefined)
+	fail("the ssr package has no peer dependency on the ui package");
+for (const subpath of [".", "./markers", "./hydrate"]) {
+	if (ssr.exports?.[subpath] === undefined)
+		fail(`the ssr package is missing the ${subpath} export`);
+}
+if (ssr.version !== core.version)
+	fail(`versions disagree: core ${core.version}, ssr ${ssr.version}`);
+const ssrCorePeer = ssr.peerDependencies?.["@gjuoun/safe-ts"];
+const ssrUiPeer = ssr.peerDependencies?.["@gjuoun/safe-ui"];
+if (ssrCorePeer !== `^${ssr.version}`)
+	fail(`the ssr core peer range ${ssrCorePeer} does not match its version ${ssr.version}`);
+if (ssrUiPeer !== `^${ssr.version}`)
+	fail(`the ssr ui peer range ${ssrUiPeer} does not match its version ${ssr.version}`);
+if (ssr.sideEffects !== false) fail("the ssr package must declare sideEffects false");
+
+const ssrJs = await Bun.file("packages/safe-ssr/dist/index.js").text();
+if (ssrJs.includes("class SafeBase"))
+	fail("the ssr bundle embeds the core — Safe would exist twice");
+
+const hydrateJs = await Bun.file("packages/safe-ssr/dist/hydrate.js").text();
+if (hydrateJs.includes("class SafeBase"))
+	fail("the hydrate bundle embeds the core — Safe would exist twice");
+if (!hydrateJs.includes('from "@gjuoun/safe-ui"'))
+	fail("the hydrate bundle does not import the ui package");
+
+console.log("packaging: one core, ui + ssr peer on it, one version, no embedded copy");

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
-const html = readFileSync("examples/ssr/dist/app.html", "utf8");
-const bundle = readFileSync("examples/ssr/dist/hydrate.js", "utf8");
+const html = readFileSync("examples/dist/app.html", "utf8");
+const bundle = readFileSync("examples/dist/hydrate.js", "utf8");
 const page = `<!doctype html><html><head><meta charset="utf-8"><title>safe-ts ui — SSR</title></head>
 <body>${html}<script type="module">${bundle}</script></body></html>`;
 

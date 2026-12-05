@@ -3,7 +3,7 @@ import { renderToString } from "@gjuoun/safe-ssr";
 import { signal } from "@gjuoun/safe-ui";
 import { jsx } from "@gjuoun/safe-ui/jsx-runtime";
 
-mkdirSync("examples/ssr/dist", { recursive: true });
+mkdirSync("examples/dist", { recursive: true });
 
 const count = signal(0);
 const App = () =>
@@ -17,14 +17,14 @@ const App = () =>
 	});
 
 const { html } = await renderToString(() => App());
-writeFileSync("examples/ssr/dist/app.html", html);
+writeFileSync("examples/dist/app.html", html);
 
 await Bun.build({
-	entrypoints: ["examples/ssr/hydrate.ts"],
-	outdir: "examples/ssr/dist",
+	entrypoints: ["examples/hydrate.ts"],
+	outdir: "examples/dist",
 	target: "browser",
 	format: "esm",
 	external: [],
 });
 
-console.log("rendered:", html.length, "bytes → examples/ssr/dist/app.html");
+console.log("rendered:", html.length, "bytes → examples/dist/app.html");

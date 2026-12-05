@@ -47,8 +47,7 @@
 	},
 	"devDependencies": {
 		"@gjuoun/safe-ts": "^0.2.0",
-		"happy-dom": "^21.0.4",
-		"@gjuoun/safe-ssr": "^0.3.1"
+		"happy-dom": "^21.0.4"
 	},
 	"publishConfig": {
 		"access": "public"

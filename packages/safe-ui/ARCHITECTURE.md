@@ -93,7 +93,10 @@ rest object is untouched for forwarding.
 ## The host boundary
 
 Every node creation and prop write goes through `Host` (`src/host.ts`): the renderer
-never references `document`. `Host` carries the create ops plus `setProp`,
+never references `document`. `Host` is DOM-typed (Element / Node / Comment /
+DocumentFragment) — a *context* seam, enough for SSR and for concurrent server renders;
+it is NOT the portable cross-platform seam, which would need opaque handles (deferred
+to the cross-platform spike). `Host` carries the create ops plus `setProp`,
 `bindListener`, `applyRef`, `applyDirective`; `render` binds it to the run's
 scope, `scopedChild` re-binds it around the component body so async continuations
 resolve the same backend. The DOM host is the default; `@gjuoun/safe-ssr`'s string
