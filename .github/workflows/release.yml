@@ -2,6 +2,12 @@ name: release
 
 # Manual release: gates, bump the version on main, publish to npm, tag, and
 # create a GitHub release that lists the PRs merged since the previous tag.
+#
+# Two inputs make it usable for more than the happy path:
+#   package — publish only the core, only the ui, or both (default). A single
+#             package is the repair path when one half of a pair failed.
+#   bump    — "none" publishes the version already in the manifests without
+#             bumping or tagging, which is what a repair run needs.
 
 on:
   workflow_dispatch:
@@ -13,7 +19,16 @@ on:
           - patch
           - minor
           - major
+          - none
         default: patch
+      package:
+        description: "Which package to publish"
+        type: choice
+        options:
+          - both
+          - core
+          - ui
+        default: both
 
 concurrency:
   group: release
@@ -99,19 +114,33 @@ jobs:
         run: |
           set -euo pipefail
           current=$(node -p "require('./packages/safe-ts/package.json').version")
+          echo "TAG_CREATED=false" >> "$GITHUB_ENV"
+
+          if [ "$BUMP" = "none" ]; then
+            echo "No bump requested — publishing $current as it stands"
+            echo "VERSION=$current" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
           next=$(npx -y semver@7 "$current" -i "$BUMP")
           bun run version "$next"
+          bun scripts/packaging-check.ts
+
           tag="v$next"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "Tag $tag already exists" >&2
-            exit 1
+            echo "Tag $tag already exists — publishing without re-tagging" >&2
+            echo "VERSION=$next" >> "$GITHUB_ENV"
+            exit 0
           fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add packages/safe-ts/package.json packages/safe-ui/package.json bun.lock
           git commit -m "chore(release): $tag [skip ci]"
           git tag -a "$tag" -m "$tag"
+          echo "VERSION=$next" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "TAG_CREATED=true" >> "$GITHUB_ENV"
 
       - name: Upgrade npm for trusted publishing
         run: npm install -g npm@latest
@@ -121,6 +150,8 @@ jobs:
         # credential, so no NPM_TOKEN is used. Gates and build already ran above;
         # --ignore-scripts skips the prepublishOnly hook so the build is not repeated.
         # The ui peers on the core, so the core must land first.
+        env:
+          WHICH: ${{ inputs.package }}
         run: |
           set -euo pipefail
           version=$(node -p "require('./packages/safe-ts/package.json').version")
@@ -132,15 +163,21 @@ jobs:
             fi
             (cd "$dir" && npm publish --provenance --access public --ignore-scripts)
           }
-          publish @gjuoun/safe-ts packages/safe-ts
-          publish @gjuoun/safe-ui packages/safe-ui
+          case "$WHICH" in
+            core) publish @gjuoun/safe-ts packages/safe-ts ;;
+            ui)   publish @gjuoun/safe-ui packages/safe-ui ;;
+            *)    publish @gjuoun/safe-ts packages/safe-ts
+                  publish @gjuoun/safe-ui packages/safe-ui ;;
+          esac
 
       - name: Push commit and tag
+        if: env.TAG_CREATED == 'true'
         run: |
           git push origin HEAD:main
           git push origin "$TAG"
 
       - name: Create GitHub release
+        if: env.TAG_CREATED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
