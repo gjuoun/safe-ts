@@ -1,5 +1,17 @@
 import { Errors, type ErrorsOf, Runtime } from "../../src/index.ts";
-import { batch, computed, render, Safe, signal, task } from "../../src/ui/index.ts";
+import {
+	batch,
+	computed,
+	contextKey,
+	For,
+	provide,
+	render,
+	Safe,
+	Show,
+	signal,
+	task,
+	use,
+} from "../../src/ui/index.ts";
 
 const errs = Errors.define({
 	network: (message: string, url: string) => ({ message, url }),
@@ -22,6 +34,55 @@ const fetchUser = (id: number, ms: number) =>
 	);
 
 const user = task(() => fetchUser(userId(), 200));
+
+const details = signal(false);
+
+const rosterKey = contextKey<{ title: string }>();
+
+const players = signal<readonly { id: number; name: string }[]>([
+	{ id: 1, name: "ada" },
+	{ id: 2, name: "linus" },
+	{ id: 3, name: "grace" },
+]);
+let nextPlayerId = 4;
+
+const Roster = Safe.component(function* () {
+	const roster = use(rosterKey);
+	return (
+		<section class="roster">
+			<h3>{roster.title}</h3>
+			<ul>
+				<For each={players} fallback={() => <li>no players</li>}>
+					{(player, index) => (
+						<li data-player>
+							#{index} {player.name}
+						</li>
+					)}
+				</For>
+			</ul>
+			<button
+				type="button"
+				onClick={() => {
+					const list = [...players()];
+					list.push({ id: nextPlayerId, name: `p-${nextPlayerId}` });
+					nextPlayerId++;
+					players(list);
+				}}
+			>
+				add
+			</button>
+			<button type="button" onClick={() => players(players().slice(1))}>
+				remove first
+			</button>
+			<button type="button" onClick={() => players([...players()].reverse())}>
+				reverse
+			</button>
+			<button type="button" onClick={() => players([])}>
+				clear
+			</button>
+		</section>
+	);
+});
 
 const failText = (error: ApiErr): string => error.network.message;
 
@@ -91,11 +152,20 @@ function UserPanel() {
 			<button type="button" onClick={() => theme(theme() === "dark" ? "light" : "dark")}>
 				toggle theme
 			</button>
+			<button type="button" onClick={() => details(!details())}>
+				toggle details
+			</button>
+			{Show({
+				when: () => details(),
+				fallback: () => <small>details hidden</small>,
+				children: () => <p class="details">user id: {userId}</p>,
+			})}
 		</section>
 	);
 }
 
 const App = Safe.component(function* () {
+	provide(rosterKey, { title: "Roster" });
 	return (
 		<main data-app class={theme}>
 			<h1>safe-ts ui</h1>
@@ -106,6 +176,7 @@ const App = Safe.component(function* () {
 				onSuspense={() => <p class="card">loading card…</p>}
 				onFail={(error) => <p class="card">card failed: {failText(error)}</p>}
 			/>
+			<Roster />
 		</main>
 	);
 });

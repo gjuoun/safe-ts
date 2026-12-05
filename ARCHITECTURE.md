@@ -191,6 +191,43 @@ fetch first and render statically, reactive refresh belongs to `task`.
 exactly as long as the run that mounted it — the mount idiom therefore
 ends in a `Safe` that never settles until abort.
 
+## List diff, context, and control flow
+
+`insert` treats an accessor returning an array of nodes as a keyed region:
+leaving nodes are removed, arriving nodes are inserted, and a cursor walks
+the new order so a node already in position is never touched — moves cost
+one `insertBefore`, survivors keep listeners, scopes and focus. Any other
+array value falls back to whole-region replacement, so nested static arrays
+behave as before.
+
+`mapArray(list, mapFn)` produces that node array. Items are keyed by
+reference (Solid's `For` semantics — duplicate primitives collapse); each
+item owns a `Scope`, pushed around the single `mapFn` call so a `defer`
+inside the render function lands on the item, and closed the moment the
+item leaves the list. The index is a private signal per item, updated on
+diff, so `index()` reads live positions. An empty list renders the fallback
+(built once, reused). `<For each fallback>` is a fragment carrier that
+inserts one `mapArray` region.
+
+Scopes carry a parent link. `pushScope` records the previous top — during
+normal construction that is the enclosing component — and callers that give
+birth at flush time pass the owner explicitly: `materialize` re-arms,
+`mapArray` items, and `Show`/`Switch` branches all link back to the scope
+they were created in. `provide(key, value)` writes a per-scope registry at
+the ambient top; `use(key)` walks the parent chain from the top and throws
+when nothing matches — reads happen in synchronous windows, event handlers
+and async continuations carry no ambient scope. Keys are `contextKey<T>()`
+or raw strings/symbols; the typed helper is the one that carries `T`.
+
+`Show` and `Switch` return accessors for child positions. A branch is
+instantiated only when its condition is the first true one — the thunk runs
+once per activation inside a fresh branch scope, stays mounted while the
+condition holds, and its scope closes on toggle-away or region teardown.
+`Switch` short-circuits: conditions after the first match are not even
+read, so their dependencies are untracked until they matter.
+`splitProps(props, ...keys)` is the rest-props helper: picked values
+become accessors (functions pass through, statics wrap in `() => v`), the
+rest object is untouched for forwarding.
 ## No comments in source
 
 By rule (`bun run lint` → `scripts/no-comments.ts`), .ts files carry no
