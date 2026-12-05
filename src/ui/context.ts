@@ -35,8 +35,8 @@ export function use(key: ContextKey<unknown> | string | symbol): unknown {
 	let scope = currentScope();
 	if (scope === undefined) throw new Error("safe-ts ui: use requires an ambient scope");
 	while (scope !== undefined) {
-		const map = registries.get(scope);
-		if (map !== undefined && map.has(id)) return map.get(id);
+		const found = registries.get(scope)?.get(id);
+		if (found !== undefined) return found;
 		scope = parentScope(scope);
 	}
 	throw new Error(`safe-ts ui: no provider for context ${String(id)}`);

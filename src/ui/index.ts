@@ -1,6 +1,14 @@
 import { Safe as CoreSafe } from "@gjuoun/safe-ts";
 import { type Component, component } from "./component.ts";
 import { type ContextKey, contextKey, provide, use } from "./context.ts";
+import {
+	Match,
+	type MatchOptions,
+	Show,
+	type ShowOptions,
+	Switch,
+	type SwitchOptions,
+} from "./control.ts";
 import { defer } from "./defer.ts";
 import {
 	type Child,
@@ -41,9 +49,12 @@ export type {
 	ItemValue,
 	ListSource,
 	MapArrayOptions,
+	MatchOptions,
 	RenderInput,
 	RenderOptions,
+	ShowOptions,
 	SlotProps,
+	SwitchOptions,
 };
 export {
 	component,
@@ -51,10 +62,13 @@ export {
 	defer,
 	For,
 	insert,
+	Match,
 	mapArray,
 	materialize,
 	provide,
 	render,
+	Show,
+	Switch,
 	setProp,
 	toNode,
 	use,

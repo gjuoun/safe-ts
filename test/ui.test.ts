@@ -8,10 +8,13 @@ import {
 	defer,
 	For,
 	insert,
+	Match,
 	mapArray,
 	materialize,
 	provide,
 	render,
+	Show,
+	Switch,
 	setProp,
 	toNode,
 	use,
@@ -560,6 +563,82 @@ test("mapArray index accessor tracks live positions", async () => {
 	await unmount();
 });
 
+test("Show instantiates the branch lazily and cleans up on toggle", async () => {
+	const on = signal(false);
+	let renders = 0;
+	const cleanups: string[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		insert(
+			box,
+			Show({
+				when: () => on(),
+				children: () => {
+					renders++;
+					defer(() => cleanups.push("off"));
+					const panel = document.createElement("p");
+					panel.textContent = "panel";
+					return panel;
+				},
+				fallback: () => "hidden",
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("hidden");
+	expect(renders).toBe(0);
+	on(true);
+	expect(node.textContent).toBe("panel");
+	expect(renders).toBe(1);
+	expect(cleanups).toEqual([]);
+	on(false);
+	expect(node.textContent).toBe("hidden");
+	expect(cleanups).toEqual(["off"]);
+	expect(renders).toBe(1);
+	on(true);
+	expect(renders).toBe(2);
+	await unmount();
+	expect(cleanups).toEqual(["off", "off"]);
+});
+
+test("Switch runs only the first matching branch", async () => {
+	const state = signal("a");
+	const renders: string[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		insert(
+			box,
+			Switch({
+				fallback: () => "none",
+				children: [
+					Match({
+						when: () => state() === "a",
+						children: () => {
+							renders.push("a");
+							return "A";
+						},
+					}),
+					Match({
+						when: () => state() === "b",
+						children: () => {
+							renders.push("b");
+							return "B";
+						},
+					}),
+				],
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("A");
+	expect(renders).toEqual(["a"]);
+	state("b");
+	expect(node.textContent).toBe("B");
+	expect(renders).toEqual(["a", "b"]);
+	state("c");
+	expect(node.textContent).toBe("none");
+	await unmount();
+});
 test("For renders items and falls back when empty", async () => {
 	const items = signal<readonly string[]>([]);
 	const { node, unmount } = mountTree(() => {
