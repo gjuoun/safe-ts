@@ -8,6 +8,8 @@ import {
 	popScope,
 	pushScope,
 } from "./defer.ts";
+import { bindHost, currentHost, type Host } from "./host.ts";
+import { pendingSet } from "./pending.ts";
 
 export type ChildValue = Node | string | number | null | undefined | false | readonly ChildValue[];
 
@@ -37,26 +39,53 @@ interface LooseSlots<E> {
 export const isNode = (child: ChildValue): child is Node =>
 	typeof child === "object" && child !== null && "nodeType" in child;
 
-export function toNode(child: ChildValue): Node {
-	if (isNode(child)) return child;
-	if (child === null || child === undefined || child === false) return document.createComment("");
-	if (typeof child === "string" || typeof child === "number") {
-		return document.createTextNode(String(child));
+const unwrap = (node: Node): Node => (node as { bound?: Node }).bound ?? node;
+
+export type RegionKind = "c" | "m" | "b" | "l" | "i";
+
+const regionData = (_host: Host, kind: RegionKind, payload?: string): string =>
+	`[${kind}${payload ?? ""}`;
+
+const closeData = (_host: Host): string => "]";
+
+const slotByte = (mount: Mount<unknown, unknown>): string => {
+	switch (mount._tag) {
+		case "initial":
+		case "pending":
+			return "p";
+		case "success":
+			return "k";
+		case "fail":
+			return "f";
+		case "interrupt":
+			return "i";
+		case "die":
+			return "d";
 	}
-	const fragment = document.createDocumentFragment();
-	for (const item of child) fragment.appendChild(toNode(item));
+};
+
+export function toNode(child: ChildValue, host?: Host): Node {
+	const h = host ?? currentHost();
+	if (isNode(child)) return child;
+	if (child === null || child === undefined || child === false) return h.createComment("");
+	if (typeof child === "string" || typeof child === "number") {
+		return h.createText(String(child));
+	}
+	const fragment = h.createFragment();
+	for (const item of child) fragment.appendChild(toNode(item, h));
 	return fragment;
 }
 
-export function insert(parent: Node, child: Child, marker?: Node): void {
+export function insert(parent: Node, child: Child, marker?: Node, host?: Host): void {
+	const h = host ?? currentHost();
 	if (child instanceof Safe) {
-		place(parent, materialize(child), marker);
+		place(parent, materialize(child, undefined, h), marker);
 		return;
 	}
 	if (typeof child === "function") {
 		const read = child as () => ChildValue;
-		const start = document.createComment("");
-		const end = document.createComment("");
+		const start = h.createComment(regionData(h, "c"));
+		const end = h.createComment(closeData(h));
 		place(parent, start, marker);
 		place(parent, end, marker);
 		const placed: Node[] = [];
@@ -72,9 +101,9 @@ export function insert(parent: Node, child: Child, marker?: Node): void {
 				clearRegion(anchor, start, end);
 				placed.length = 0;
 				if (Array.isArray(next)) {
-					for (const item of next) anchor.insertBefore(toNode(item), end);
+					for (const item of next) anchor.insertBefore(unwrap(toNode(item, h)), unwrap(end));
 				} else {
-					anchor.insertBefore(toNode(next), end);
+					anchor.insertBefore(unwrap(toNode(next, h)), unwrap(end));
 				}
 			},
 		);
@@ -82,10 +111,10 @@ export function insert(parent: Node, child: Child, marker?: Node): void {
 		return;
 	}
 	if (Array.isArray(child)) {
-		for (const item of child) insert(parent, item, marker);
+		for (const item of child) insert(parent, item, marker, h);
 		return;
 	}
-	place(parent, toNode(child as ChildValue), marker);
+	place(parent, toNode(child as ChildValue, h), marker);
 }
 
 function place(parent: Node, node: Node, marker: Node | undefined): void {
@@ -94,8 +123,9 @@ function place(parent: Node, node: Node, marker: Node | undefined): void {
 }
 
 function clearRegion(parent: Node, start: Node, end: Node): void {
+	const endNode = unwrap(end);
 	let current = start.nextSibling;
-	while (current !== null && current !== end) {
+	while (current !== null && current !== endNode) {
 		const following = current.nextSibling;
 		parent.removeChild(current);
 		current = following;
@@ -105,19 +135,20 @@ function clearRegion(parent: Node, start: Node, end: Node): void {
 function reconcileRegion(parent: Node, start: Node, end: Node, placed: Node[], next: Node[]): void {
 	const keep = new Set(next);
 	for (const node of placed) {
-		if (!keep.has(node)) parent.removeChild(node);
+		if (!keep.has(node)) parent.removeChild(unwrap(node));
 	}
 	let cursor = start.nextSibling;
+	const endNode = unwrap(end);
 	for (const node of next) {
-		if (cursor === node) {
-			cursor = cursor.nextSibling;
+		if (unwrap(cursor as Node) === unwrap(node)) {
+			cursor = cursor?.nextSibling ?? null;
 			continue;
 		}
-		parent.insertBefore(node, cursor ?? end);
+		parent.insertBefore(unwrap(node), cursor === null ? endNode : (unwrap(cursor) as ChildNode));
 	}
-	while (cursor !== null && cursor !== end) {
+	while (cursor !== null && unwrap(cursor) !== endNode) {
 		const following = cursor.nextSibling;
-		parent.removeChild(cursor);
+		parent.removeChild(unwrap(cursor) as ChildNode);
 		cursor = following;
 	}
 	placed.length = 0;
@@ -126,13 +157,19 @@ function reconcileRegion(parent: Node, start: Node, end: Node, placed: Node[], n
 
 type Arm = { scope: Scope | undefined };
 
-function scopedChild<A, E>(child: Safe<A, E>, arm: Arm, owner: Scope | undefined): Safe<A, E> {
+function scopedChild<A, E>(
+	child: Safe<A, E>,
+	arm: Arm,
+	owner: Scope | undefined,
+	host?: Host,
+): Safe<A, E> {
 	return new Safe<A, E>((ctx) => {
 		const previous = arm.scope;
 		arm.scope = undefined;
 		if (previous !== undefined) previous.close(Outcome.interrupt());
 		const scope = new Scope();
 		pushScope(scope, owner);
+		if (host !== undefined) bindHost(host, scope);
 		let exit: Outcome<A, E> | Promise<Outcome<A, E>>;
 		try {
 			exit = exec(child, deriveCtx(ctx, scope));
@@ -154,32 +191,56 @@ export function materialize<A extends ChildValue>(child: Safe<A, never>): Node;
 export function materialize<A extends ChildValue, E>(child: Safe<A, E>, slots: SlotProps<E>): Node;
 export function materialize<A extends ChildValue, E>(
 	child: Safe<A, E>,
+	slots?: undefined,
+	host?: Host,
+): Node;
+export function materialize<A extends ChildValue, E>(
+	child: Safe<A, E>,
 	slots?: LooseSlots<E>,
+	host?: Host,
 ): Node {
 	const report = currentDefectHandler() ?? fallbackDefectReport;
 	const owner = currentScope();
 	const arm: Arm = { scope: undefined };
-	const mount = task(() => scopedChild(child, arm, owner));
-	const start = document.createComment("");
-	const end = document.createComment("");
-	const region = document.createDocumentFragment();
+	const h = host ?? currentHost();
+	const mount = task(() => scopedChild(child, arm, owner, h));
+	const start = h.createComment(regionData(h, "m", "p"));
+	const end = h.createComment(closeData(h));
+	const region = h.createFragment();
 	region.append(start, end);
 	const unsub = watch(
 		() => renderMount(mount(), slots, report),
 		(next) => {
+			(start as Comment).data = `[m${slotByte(mount.peek())}`;
 			const anchor = start.parentNode;
 			if (anchor !== null) {
 				let current = start.nextSibling;
 				while (current !== null && current !== end) {
 					const following = current.nextSibling;
-					anchor.removeChild(current);
+					anchor.removeChild(unwrap(current) as Node & ChildNode);
 					current = following;
 				}
 			}
 			const target = end.parentNode;
-			if (target !== null) target.insertBefore(toNode(next), end);
+			if (target !== null) target.insertBefore(unwrap(toNode(next, h)), unwrap(end));
 		},
 	);
+	const pending = pendingSet(owner);
+	if (pending !== undefined) {
+		let done = false;
+		const settled = new Promise<void>((resolve) => {
+			const unsub = mount.subscribe((m) => {
+				if (done || m._tag === "initial" || m._tag === "pending") return;
+				done = true;
+				unsub();
+				resolve();
+			});
+		});
+		pending.add(settled);
+		defer(() => {
+			done = true;
+		});
+	}
 	defer(() => {
 		unsub();
 		if (arm.scope !== undefined) arm.scope.close(Outcome.interrupt());

@@ -150,7 +150,7 @@ test("component instances get isolated state and scopes", async () => {
 	});
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("main");
-		box.append(materialize(Counter()), materialize(Counter()));
+		insert(box, [materialize(Counter()), materialize(Counter())]);
 		return box;
 	});
 	await settle();
@@ -177,7 +177,7 @@ test("defer cleans up with the nearest scope", async () => {
 	});
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("div");
-		box.append(materialize(Widget()));
+		insert(box, materialize(Widget()));
 		return box;
 	});
 	await settle();
@@ -191,7 +191,7 @@ test("materialize maps success without slots", async () => {
 	const child = Safe.call(() => Promise.resolve("done"));
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("div");
-		box.append(materialize(child));
+		insert(box, materialize(child));
 		return box;
 	});
 	await settle();
@@ -203,7 +203,7 @@ test("materialize covers pending with onSuspense", async () => {
 	const child = Safe.call(() => new Promise<string>(() => {}));
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("div");
-		box.append(materialize(child, { onSuspense: () => "loading" }));
+		insert(box, materialize(child, { onSuspense: () => "loading" }));
 		return box;
 	});
 	await settle();
@@ -218,10 +218,10 @@ test("materialize renders the fail arm through onFail without bubbling", async (
 	);
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("main");
-		box.append(materialize(child, { onFail: (error) => `caught:${String(error)}` }));
+		insert(box, materialize(child, { onFail: (error) => `caught:${String(error)}` }));
 		const sibling = document.createElement("p");
 		sibling.textContent = "sibling";
-		box.append(sibling);
+		insert(box, sibling);
 		return box;
 	});
 	await settle();
@@ -241,7 +241,7 @@ test("materialize contains die at the mount point and reports it", async () => {
 	const { node, unmount } = mountTree(
 		() => {
 			const box = document.createElement("main");
-			box.append(materialize(child, { onDie: () => "dead" }));
+			insert(box, materialize(child, { onDie: () => "dead" }));
 			return box;
 		},
 		{ onDefect: (defect) => defects.push(defect) },
@@ -262,7 +262,7 @@ test("die without onDie leaves an empty slot and still reports", async () => {
 			const box = document.createElement("main");
 			const aside = document.createElement("p");
 			aside.textContent = "rest";
-			box.append(materialize(Boom()), aside);
+			insert(box, [materialize(Boom()), aside]);
 			return box;
 		},
 		{ onDefect: (defect) => defects.push(defect) },
@@ -334,7 +334,7 @@ test("defer inside a ref callback binds to the component scope", async () => {
 	});
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("div");
-		box.append(materialize(Widget()));
+		insert(box, materialize(Widget()));
 		return box;
 	});
 	await settle();
@@ -454,12 +454,12 @@ test("provide and use resolve through nested component scopes", async () => {
 	const Outer = component(function* () {
 		provide(theme, "dark");
 		const box = document.createElement("section");
-		box.append(materialize(Inner()));
+		insert(box, materialize(Inner()));
 		return box;
 	});
 	const { unmount } = mountTree(() => {
 		const box = document.createElement("main");
-		box.append(materialize(Outer()));
+		insert(box, materialize(Outer()));
 		return box;
 	});
 	await settle();
@@ -477,18 +477,18 @@ test("use returns the nearest registration", async () => {
 	const Middle = component(function* () {
 		provide(label, "middle");
 		const box = document.createElement("div");
-		box.append(materialize(Inner()));
+		insert(box, materialize(Inner()));
 		return box;
 	});
 	const Outer = component(function* () {
 		provide(label, "outer");
 		const box = document.createElement("section");
-		box.append(materialize(Middle()));
+		insert(box, materialize(Middle()));
 		return box;
 	});
 	const { unmount } = mountTree(() => {
 		const box = document.createElement("main");
-		box.append(materialize(Outer()));
+		insert(box, materialize(Outer()));
 		return box;
 	});
 	await settle();
@@ -516,7 +516,7 @@ test("list items resolve context from their owner chain", async () => {
 	});
 	const { unmount } = mountTree(() => {
 		const box = document.createElement("main");
-		box.append(materialize(Region()));
+		insert(box, materialize(Region()));
 		return box;
 	});
 	await settle();
@@ -661,7 +661,8 @@ test("For renders items and falls back when empty", async () => {
 	const items = signal<readonly string[]>([]);
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("div");
-		box.append(
+		insert(
+			box,
 			For({
 				each: items,
 				fallback: () => "empty",
@@ -688,7 +689,7 @@ test("use: directive runs on element creation with accessor", async () => {
 		calls.push(`${el.nodeName}:${arg()}`);
 	};
 	const { node, unmount } = mountTree(() => jsx("div", { "use:marker": directive }));
-	expect(calls).toEqual(["DIV:" + directive]);
+	expect(calls).toEqual([`DIV:${directive}`]);
 	expect(node.nodeName).toBe("DIV");
 	await unmount();
 });
@@ -768,7 +769,8 @@ test("Index renders positions and falls back when empty", async () => {
 	const items = signal<readonly string[]>([]);
 	const { node, unmount } = mountTree(() => {
 		const box = document.createElement("div");
-		box.append(
+		insert(
+			box,
 			Index({
 				each: items,
 				fallback: () => "empty",

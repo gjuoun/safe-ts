@@ -1,4 +1,5 @@
 import { Runtime, Safe } from "@gjuoun/safe-ts";
+import { createDomHost } from "./host.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
 
 export interface MountOptions extends RenderOptions {
@@ -23,12 +24,13 @@ export function mount(
 
 	const app = Safe.try(function* () {
 		const document = target.ownerDocument ?? globalThis.document;
-		const start = document.createComment("safe-ui:mount");
-		const end = document.createComment("safe-ui:mount");
+		const host = createDomHost(document);
+		const start = host.createComment("safe-ui:mount");
+		const end = host.createComment("safe-ui:mount");
 		target.appendChild(start);
 		target.appendChild(end);
 
-		const node = yield* render(input, options);
+		const node = yield* render(input, options, host);
 		target.insertBefore(node, end);
 
 		yield* Safe.defer(() => {
