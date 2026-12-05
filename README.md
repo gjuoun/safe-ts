@@ -81,30 +81,36 @@ unsub();
 The UI surface ships as its own package, `@gjuoun/safe-ui`, which peers on this one so a single `Safe` exists per process. `Safe.component` appears in the type system only once `@gjuoun/safe-ui` is imported.
 ## Measured
 
-Twelve timed scenarios, both libraries building the program per call, five trials, a
-win only when the min–max ranges do not overlap (`bun run bench`, ns/call):
+Fourteen timed scenarios, both libraries building the program per call, five trials, a
+win only when the min–max ranges do not overlap (`bun run bench`, ns/call). Both lanes
+run the same user bodies, and every sync-only scenario goes through its library's sync
+entry (`Runtime.runSync` against `Effect.runSyncExit`) so the numbers measure the
+libraries rather than the entry point:
 
 | scenario | safe-ts | Effect | ratio | verdict |
 |---|---|---|---|---|
-| success | 640 | 670 | 0.95 | noise |
-| recover | 831 | 880 | 0.94 | noise |
-| earlyExit | 685 | 612 | 1.12 | effect wins |
-| pure10 | 665 | 789 | 0.84 | safe-ts wins |
-| chain10 | 1100 | 1224 | 0.90 | safe-ts wins |
-| chain20 | 1692 | 1888 | 0.90 | safe-ts wins |
-| thrown | 1071 | 1115 | 0.96 | noise |
-| asyncInSync | 1063 | 956 | 1.11 | effect wins |
-| concurrency | 997 | 1153 | 0.86 | safe-ts wins |
-| cleanup | 785 | 1092 | 0.72 | safe-ts wins |
-| retryFlaky | 2279 | 6019 | 0.38 | safe-ts wins |
-| retry_timeout | 12340 | 8694 | 1.42 | effect wins |
+| success | 486 | 684 | 0.71 | safe-ts wins |
+| recover | 823 | 907 | 0.91 | noise |
+| earlyExit | 496 | 593 | 0.84 | noise |
+| pure10 | 562 | 820 | 0.69 | safe-ts wins |
+| chain10 | 995 | 1173 | 0.85 | safe-ts wins |
+| chain20 | 1636 | 1906 | 0.86 | safe-ts wins |
+| fusedChain10 | 666 | 743 | 0.90 | safe-ts wins |
+| fusedChain20 | 1207 | 1295 | 0.93 | noise |
+| thrown | 1068 | 1170 | 0.91 | noise |
+| asyncInSync | 925 | 1053 | 0.88 | safe-ts wins |
+| asyncStep5 | 1383 | 1758 | 0.79 | safe-ts wins |
+| concurrency | 919 | 1187 | 0.77 | safe-ts wins |
+| cleanup | 455 | 985 | 0.46 | safe-ts wins |
+| retryFlaky | 693 | 3389 | 0.20 | safe-ts wins |
+| retry_timeout | 1319 | 5291 | 0.25 | safe-ts wins |
 
 `timeoutBound` and `delayWait` are skipped — they sleep on a real timer, so the wall
-clock measures the sleep, not the library. safe-ts wins on fixed costs (the run
-boundary, pure steps, bounded fan-out, retries) and loses the one scenario where a
-retry has to outlive a timeout. Cold import 13 ms against Effect's 76 ms; 60 KB of
-source with no runtime dependencies.
-
-## License
+clock measures the sleep, not the library. No scenario loses: safe-ts is 10–15% ahead on
+generator pipelines (`Safe.try` costs ~59 ns per step, which both sides pay in some
+form), 20–35% ahead on fixed costs and fan-out, and 2–5× ahead where the work is retry
+or cleanup machinery. Ratios are medians from a single run; treat a 0.05 move between
+runs as machine noise. Cold import 13 ms against Effect's 76 ms; 60 KB of source with no
+runtime dependencies.## License
 
 MIT
