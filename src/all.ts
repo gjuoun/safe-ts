@@ -1,5 +1,5 @@
 import { isThenable, Outcome } from "./outcome.ts";
-import { type Ctx, exec, NEVER_ABORTED, Safe } from "./safe.ts";
+import { deriveCtx, exec, NEVER_ABORTED, type Safe, sealedSafe } from "./safe.ts";
 
 type AnySafe = Safe<any, any>;
 
@@ -9,35 +9,48 @@ export type AllA<T extends readonly AnySafe[]> = {
 export type AllE<T extends readonly AnySafe[]> = ErrOf<T[number]>;
 type ErrOf<S> = S extends Safe<any, infer E> ? E : never;
 export const all = <const T extends readonly AnySafe[]>(safes: T): Safe<AllA<T>, AllE<T>> =>
-	new Safe<AllA<T>, AllE<T>>((ctx) => {
+	sealedSafe<AllA<T>, AllE<T>>((ctx) => {
 		const local = new AbortController();
-		const child: Ctx = {
-			...ctx,
-			signal:
-				ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
-		};
+		const child = deriveCtx(
+			ctx,
+			undefined,
+			ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
+		);
+		const values: unknown[] = new Array(safes.length);
 		let first: Outcome<never, AllE<T>> | undefined;
-		const note = (exit: Outcome<unknown, unknown>) => {
-			if (exit._tag !== "success" && first === undefined) {
-				first = exit as Outcome<never, AllE<T>>;
-				local.abort();
+		let pending: Promise<unknown>[] | undefined;
+
+		const note = (index: number) => (exit: Outcome<unknown, unknown>) => {
+			if (exit._tag !== "success") {
+				if (first === undefined) {
+					first = exit as Outcome<never, AllE<T>>;
+					local.abort();
+				}
+				return exit;
 			}
+			values[index] = (exit as { value: unknown }).value;
 			return exit;
 		};
-		const collect = (results: Outcome<unknown, unknown>[]) =>
-			first !== undefined
-				? first
-				: Outcome.succeed(results.map((e) => (e as { value: unknown }).value) as AllA<T>);
 
-		const exits = safes.map((safe) => {
-			const out = exec(safe, child);
-			return isThenable(out) ? out.then(note, (defect) => note(Outcome.die(defect))) : note(out);
-		});
-
-		if (exits.every((exit) => !isThenable(exit))) {
-			return collect(exits as Outcome<unknown, unknown>[]);
+		for (let i = 0; i < safes.length; i++) {
+			const out = exec(safes[i] as AnySafe, child);
+			if (isThenable(out)) {
+				pending ??= [];
+				pending.push(out.then(note(i), (defect) => note(i)(Outcome.die(defect))));
+			} else if (out._tag !== "success") {
+				if (first === undefined) {
+					first = out as Outcome<never, AllE<T>>;
+					local.abort();
+				}
+				break;
+			} else {
+				values[i] = (out as { value: unknown }).value;
+			}
 		}
-		return Promise.all(exits).then(collect);
+
+		const collect = () => first ?? Outcome.succeed(values as AllA<T>);
+		if (pending === undefined) return collect();
+		return Promise.all(pending).then(collect);
 	});
 
 export type AllSettledA<T extends readonly AnySafe[]> = {
@@ -47,7 +60,7 @@ export type AllSettledA<T extends readonly AnySafe[]> = {
 export const allSettled = <const T extends readonly AnySafe[]>(
 	safes: T,
 ): Safe<AllSettledA<T>, never> =>
-	new Safe<AllSettledA<T>, never>((ctx) => {
+	sealedSafe<AllSettledA<T>, never>((ctx) => {
 		const exits = safes.map((safe) => {
 			const out = exec(safe, ctx);
 			return isThenable(out)

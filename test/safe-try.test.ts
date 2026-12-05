@@ -201,3 +201,69 @@ describe("Safe.try (async body)", () => {
 		expect(await run(s)).toEqual(Outcome.die(defect));
 	});
 });
+describe("async steps (one-continuation path)", () => {
+	const asyncOk = (n: number): Safe<number, string> => Safe.call(async () => n);
+
+	test("an async step resolves through the driver", async () => {
+		const s = Safe.try(function* () {
+			const a = yield* asyncOk(2);
+			const b = yield* asyncOk(3);
+			return a + b;
+		});
+		expect(await run(s)).toEqual(Outcome.succeed(5));
+	});
+
+	test("an async rejection without mapErr is a die", async () => {
+		const defect = new Error("thrown in a promise");
+		const s = Safe.try(function* () {
+			return yield* Safe.call(async () => raise(defect));
+		});
+		expect(await run(s)).toEqual(Outcome.die(defect));
+	});
+
+	test("an async rejection with mapErr is a fail", async () => {
+		const s = Safe.try(function* () {
+			return yield* Safe.call(
+				async () => raise(new Error("bad")),
+				() => "mapped",
+			);
+		});
+		expect(await run(s)).toEqual(Outcome.fail("mapped"));
+	});
+
+	test("a mapErr that throws is a die", async () => {
+		const defect = new Error("mapper blew up");
+		const s = Safe.try(function* () {
+			return yield* Safe.call(
+				async () => raise(new Error("bad")),
+				() => raise(defect) as never,
+			);
+		});
+		expect(await run(s)).toEqual(Outcome.die(defect));
+	});
+
+	test("a call that registered onCancel keeps the slow path and still succeeds", async () => {
+		const s = Safe.try(function* () {
+			return yield* Safe.call(async (scheduler) => {
+				scheduler.onCancel(() => {});
+				return 7;
+			});
+		});
+		expect(await run(s)).toEqual(Outcome.succeed(7));
+	});
+
+	test("an interrupt during an async step is an interrupt", async () => {
+		const controller = new AbortController();
+		let started = 0;
+		const s = Safe.try(function* () {
+			return yield* Safe.call(async () => {
+				started++;
+				controller.abort();
+				await new Promise((resolve) => setTimeout(resolve, 1));
+				return 1;
+			});
+		});
+		expect(await run(s, { signal: controller.signal })).toEqual(Outcome.interrupt());
+		expect(started).toBe(1);
+	});
+});

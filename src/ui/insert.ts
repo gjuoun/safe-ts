@@ -1,5 +1,5 @@
 import { type Mount, Outcome, Safe, task, watch } from "@gjuoun/safe-ts";
-import { exec, isThenable, Scope } from "@gjuoun/safe-ts/internal";
+import { deriveCtx, exec, isThenable, Scope } from "@gjuoun/safe-ts/internal";
 import { currentDefectHandler, defer, fallbackDefectReport, popScope, pushScope } from "./defer.ts";
 
 export type ChildValue = Node | string | number | null | undefined | false | readonly ChildValue[];
@@ -90,7 +90,7 @@ function scopedChild<A, E>(child: Safe<A, E>, arm: Arm): Safe<A, E> {
 		pushScope(scope);
 		let exit: Outcome<A, E> | Promise<Outcome<A, E>>;
 		try {
-			exit = exec(child, { ...ctx, scope });
+			exit = exec(child, deriveCtx(ctx, scope));
 		} finally {
 			popScope();
 		}

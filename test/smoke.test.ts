@@ -101,7 +101,22 @@ test("Safe exposes one answer per concern", () => {
 		expect(name in safe.Safe).toBe(false);
 	}
 
-	for (const name of ["map", "andThen", "catchTag"]) {
-		expect(name in safe.Safe.prototype).toBe(false);
+	for (const name of ["map", "flatMap", "tap", "catchAll"]) {
+		expect(name in safe.Safe.prototype).toBe(true);
 	}
+
+	for (const name of ["andThen", "catchTag", "chain", "then", "pipe"]) {
+		expect(name in safe.Safe.prototype).toBe(name === "pipe");
+	}
+});
+
+test("Safe.all keeps the defect when a branch rejects", async () => {
+	const defect = new Error("branch blew up");
+	const s = safe.Safe.all([
+		safe.Safe.ok(1),
+		safe.Safe.call(async () => {
+			throw defect;
+		}),
+	]);
+	expect(await safe.Runtime.run(s)).toEqual(safe.Outcome.die(defect));
 });

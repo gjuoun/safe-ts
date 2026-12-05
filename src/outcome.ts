@@ -4,6 +4,8 @@ export type Outcome<A, E> =
 	| { readonly _tag: "die"; readonly defect: unknown }
 	| { readonly _tag: "interrupt" };
 
+const INTERRUPT: Outcome<never, never> = Object.freeze({ _tag: "interrupt" });
+
 export const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 	value !== null &&
 	(typeof value === "object" || typeof value === "function") &&
@@ -13,7 +15,7 @@ export const Outcome = {
 	succeed: <A>(value: A): Outcome<A, never> => ({ _tag: "success", value }),
 	fail: <E>(error: E): Outcome<never, E> => ({ _tag: "fail", error }),
 	die: (defect: unknown): Outcome<never, never> => ({ _tag: "die", defect }),
-	interrupt: (): Outcome<never, never> => ({ _tag: "interrupt" }),
+	interrupt: (): Outcome<never, never> => INTERRUPT,
 	isSuccess: <A, E>(o: Outcome<A, E>): o is Extract<Outcome<A, E>, { _tag: "success" }> =>
 		o._tag === "success",
 	isFail: <A, E>(o: Outcome<A, E>): o is Extract<Outcome<A, E>, { _tag: "fail" }> =>
