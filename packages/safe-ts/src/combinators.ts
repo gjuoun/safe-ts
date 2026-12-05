@@ -2,7 +2,16 @@ import { type AllA, type AllE, all } from "./all.ts";
 import type { Arm } from "./errors.ts";
 import { isThenable, Outcome } from "./outcome.ts";
 import { Policy } from "./policy.ts";
-import { type Ctx, deriveCtx, exec, NEVER_ABORTED, Safe, sealedSafe } from "./safe.ts";
+import {
+	appendOp,
+	type Ctx,
+	deriveCtx,
+	exec,
+	type FusedOp,
+	NEVER_ABORTED,
+	type Safe,
+	sealedSafe,
+} from "./safe.ts";
 import { Scope } from "./scope.ts";
 
 type AnySafe = Safe<any, any>;
@@ -284,71 +293,6 @@ export function catchTag<const K extends string, B, E2 = never>(
 			return isThenable(exit) ? exit.then(recover, (defect) => Outcome.die(defect)) : recover(exit);
 		});
 }
-
-type FusedOp = (
-	outcome: Outcome<any, any>,
-	ctx: Ctx,
-) => Outcome<any, any> | Promise<Outcome<any, any>>;
-
-const chainOps = (
-	pending: PromiseLike<Outcome<any, any>>,
-	ops: FusedOp[],
-	from: number,
-	count: number,
-	ctx: Ctx,
-): Promise<Outcome<any, any>> => {
-	let acc: Promise<Outcome<any, any>> = Promise.resolve(pending);
-	for (let i = from; i < count; i++) {
-		const op = ops[i] as FusedOp;
-		acc = acc.then(
-			(o) => op(o, ctx),
-			(defect) => Outcome.die(defect),
-		);
-	}
-	return acc;
-};
-
-const driveFused = (
-	source: Safe<any, any>,
-	ops: FusedOp[],
-	count: number,
-	ctx: Ctx,
-): Outcome<any, any> | Promise<Outcome<any, any>> => {
-	let out = exec(source, ctx);
-	for (let i = 0; i < count; i++) {
-		if (isThenable(out)) return chainOps(out, ops, i, count, ctx);
-		out = (ops[i] as FusedOp)(out, ctx);
-	}
-	return out;
-};
-
-class FusedSafe extends Safe<any, any> {
-	constructor(
-		readonly source: Safe<any, any>,
-		readonly ops: FusedOp[],
-		readonly count: number,
-	) {
-		super((ctx) => driveFused(source, ops, count, ctx));
-		this.sealed = true;
-	}
-}
-
-const appendOp = <A, E>(safe: Safe<any, any>, op: FusedOp): Safe<A, E> => {
-	if (safe instanceof FusedSafe) {
-		if (safe.ops.length === safe.count) {
-			safe.ops.push(op);
-		} else {
-			const ops = safe.ops.slice(0, safe.count);
-			ops.push(op);
-			return appendFresh<A, E>(safe.source, ops);
-		}
-		return appendFresh<A, E>(safe.source, safe.ops);
-	}
-	return appendFresh<A, E>(safe, [op]);
-};
-
-const appendFresh = <A, E>(source: Safe<any, any>, ops: FusedOp[]): Safe<A, E> =>
-	new FusedSafe(source, ops, ops.length) as unknown as Safe<A, E>;
 
 const mapOp =
 	(f: (a: any) => any): FusedOp =>
