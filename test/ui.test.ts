@@ -2,7 +2,17 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { type Outcome, Runtime, Safe } from "../src/index.ts";
 import { signal } from "../src/signal.ts";
-import { component, defer, insert, materialize, render, setProp, toNode } from "../src/ui/index.ts";
+import {
+	component,
+	defer,
+	For,
+	insert,
+	mapArray,
+	materialize,
+	render,
+	setProp,
+	toNode,
+} from "../src/ui/index.ts";
 import { jsx } from "../src/ui/jsx-runtime.ts";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -329,4 +339,140 @@ test("ref object-box assigns current", async () => {
 	expect(box.current).toBe(input);
 	await unmount();
 	expect(box.current).toBe(input);
+});
+
+test("mapArray adds and removes items without touching siblings", async () => {
+	const one = { id: 1 };
+	const two = { id: 2 };
+	const three = { id: 3 };
+	const items = signal<readonly { id: number }[]>([one, two, three]);
+	const rendered: number[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item) => {
+				rendered.push(item.id);
+				const li = document.createElement("li");
+				li.textContent = `item-${item.id}`;
+				return li;
+			}),
+		);
+		return box;
+	});
+	const lis = () => [...(node as Element).querySelectorAll("li")];
+	const before = lis();
+	expect(before.map((li) => li.textContent)).toEqual(["item-1", "item-2", "item-3"]);
+	items([one, three]);
+	const afterRemove = lis();
+	expect(afterRemove.map((li) => li.textContent)).toEqual(["item-1", "item-3"]);
+	expect(afterRemove[0]).toBe(before[0]);
+	expect(afterRemove[1]).toBe(before[2]);
+	items([{ id: 0 }, one, three]);
+	const afterAdd = lis();
+	expect(afterAdd.map((li) => li.textContent)).toEqual(["item-0", "item-1", "item-3"]);
+	expect(afterAdd[1]).toBe(before[0]);
+	expect(afterAdd[2]).toBe(before[2]);
+	expect(rendered).toEqual([1, 2, 3, 0]);
+	await unmount();
+});
+
+test("mapArray reorders without rebuilding", async () => {
+	const one = { id: 1 };
+	const two = { id: 2 };
+	const three = { id: 3 };
+	const items = signal([one, two, three]);
+	let renders = 0;
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item) => {
+				renders++;
+				const li = document.createElement("li");
+				li.textContent = `item-${item.id}`;
+				return li;
+			}),
+		);
+		return box;
+	});
+	const lis = () => [...(node as Element).querySelectorAll("li")];
+	const before = lis();
+	items([three, one, two]);
+	const after = lis();
+	expect(after.map((li) => li.textContent)).toEqual(["item-3", "item-1", "item-2"]);
+	expect(renders).toBe(3);
+	expect(after[1]).toBe(before[0]);
+	expect(after[2]).toBe(before[1]);
+	await unmount();
+});
+
+test("mapArray closes only the leaving item's scope", async () => {
+	const cleanups: number[] = [];
+	const one = { id: 1 };
+	const two = { id: 2 };
+	const items = signal([one, two]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item) => {
+				defer(() => cleanups.push(item.id));
+				const li = document.createElement("li");
+				return li;
+			}),
+		);
+		return box;
+	});
+	expect(cleanups).toEqual([]);
+	items([two]);
+	expect(cleanups).toEqual([1]);
+	expect((node as Element).querySelectorAll("li").length).toBe(1);
+	await unmount();
+	expect(cleanups).toEqual([1, 2]);
+});
+
+test("mapArray index accessor tracks live positions", async () => {
+	const items = signal(["a", "b"]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item, index) => {
+				const li = document.createElement("li");
+				insert(li, () => `${index()}:${item}`);
+				return li;
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("0:a1:b");
+	items(["b", "a"]);
+	expect(node.textContent).toBe("0:b1:a");
+	await unmount();
+});
+
+test("For renders items and falls back when empty", async () => {
+	const items = signal<readonly string[]>([]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		box.append(
+			For({
+				each: items,
+				fallback: () => "empty",
+				children: (item) => {
+					const li = document.createElement("li");
+					li.textContent = item;
+					return li;
+				},
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("empty");
+	items(["x", "y"]);
+	expect(node.textContent).toBe("xy");
+	items([]);
+	expect(node.textContent).toBe("empty");
+	await unmount();
 });

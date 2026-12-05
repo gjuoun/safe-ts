@@ -9,6 +9,14 @@ import {
 	type SlotProps,
 	toNode,
 } from "./insert.ts";
+import {
+	For,
+	type ForProps,
+	type ItemValue,
+	type ListSource,
+	type MapArrayOptions,
+	mapArray,
+} from "./list.ts";
 import { setProp } from "./props.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
 
@@ -23,5 +31,16 @@ export const Safe = Object.assign(CoreSafe, { component });
 export type { Computed, Mount, Signal, Task } from "@gjuoun/safe-ts";
 export { batch, computed, signal, task, untrack, watch } from "@gjuoun/safe-ts";
 export { Fragment, jsx, jsxs } from "./jsx-runtime.ts";
-export type { Child, ChildValue, Component, RenderInput, RenderOptions, SlotProps };
-export { component, defer, insert, materialize, render, setProp, toNode };
+export type {
+	Child,
+	ChildValue,
+	Component,
+	ForProps,
+	ItemValue,
+	ListSource,
+	MapArrayOptions,
+	RenderInput,
+	RenderOptions,
+	SlotProps,
+};
+export { component, defer, For, insert, mapArray, materialize, render, setProp, toNode };
