@@ -23,7 +23,7 @@ export { NEVER_ABORTED } from "./scheduler.ts";
 export type SafeOp<S extends AnySafe = AnySafe> = (safe: S) => AnySafe;
 type AnySafe = Safe<any, any>;
 
-export class Safe<A, E> {
+class SafeBase<A, E> {
 	readonly _tag = "Safe" as const;
 
 	declare readonly _A: A;
@@ -381,7 +381,12 @@ export function catchTag<const K extends string, B, E2 = never>(
 		});
 }
 
-class PureSafe<A> extends Safe<A, never> {
+export type SafeBaseStatics = typeof SafeBase;
+export interface SafeStatics extends SafeBaseStatics {}
+export interface Safe<A, E> extends SafeBase<A, E> {}
+export const Safe: SafeStatics = SafeBase as unknown as SafeStatics;
+
+class PureSafe<A> extends SafeBase<A, never> {
 	constructor(readonly value: A) {
 		super(() => Outcome.succeed(value));
 	}
