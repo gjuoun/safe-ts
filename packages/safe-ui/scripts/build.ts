@@ -22,7 +22,10 @@ run([
 ]);
 
 await writeFile("dist/jsx-runtime.js", 'export { Fragment, jsx, jsxs, jsxDEV } from "./ui.js";\n');
-await writeFile("dist/jsx-dev-runtime.js", 'export { Fragment, jsxDEV as jsx } from "./ui.js";\n');
+await writeFile(
+	"dist/jsx-dev-runtime.js",
+	'export { Fragment, jsx, jsxs, jsxDEV } from "./ui.js";\n',
+);
 
 run(["bunx", "tsc", "-p", "tsconfig.types.json"]);
 

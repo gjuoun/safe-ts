@@ -21,8 +21,7 @@ if (ui.peerDependencies?.["@gjuoun/safe-ts"] === undefined)
 if (!Array.isArray(ui.sideEffects) || !ui.sideEffects.includes("./dist/ui.js"))
 	fail('the ui package must declare sideEffects ["./dist/ui.js"]');
 for (const subpath of [".", "./jsx-runtime", "./jsx-dev-runtime"]) {
-	if (ui.exports?.[subpath] === undefined)
-		fail("the ui package is missing the " + subpath + " export");
+	if (ui.exports?.[subpath] === undefined) fail(`the ui package is missing the ${subpath} export`);
 }
 if (core.version !== ui.version) fail(`versions disagree: core ${core.version}, ui ${ui.version}`);
 const peer = ui.peerDependencies?.["@gjuoun/safe-ts"];
@@ -39,6 +38,14 @@ if (jsxRuntime.includes("ambient scope"))
 	fail("jsx-runtime.js carries its own reactive graph — it must re-export ui.js");
 if (!jsxRuntime.includes('from "./ui.js"'))
 	fail("jsx-runtime.js does not re-export ui.js — two module instances would exist");
+
+const jsxDevRuntime = await Bun.file("packages/safe-ui/dist/jsx-dev-runtime.js").text();
+if (!jsxDevRuntime.includes('from "./ui.js"'))
+	fail("jsx-dev-runtime.js does not re-export ui.js — two module instances would exist");
+if (!/\bjsxDEV\b/.test(jsxDevRuntime))
+	fail(
+		"jsx-dev-runtime.js drops the jsxDEV binding — dev JSX transforms (vite --jsxDev) cannot resolve it",
+	);
 
 const coreJs = await Bun.file("packages/safe-ts/dist/internal.js").text();
 if (!coreJs.includes('from "./safe.js"'))
