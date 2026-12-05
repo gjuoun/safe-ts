@@ -19,7 +19,7 @@ the exit code.
 | biome | `biome check .` | lint + format (single `biome.json`), plus the `no-as` plugin |
 | no-as | `biome check .` + `rules/no-as.grit` | zero `as` assertions in `examples/` and `benchmark/` |
 | no-comments | `scripts/no-comments.ts` | zero comments in source (see below) |
-| test | `bun test` | behavior, 156 tests |
+| test | `bun test` | behavior, 184 tests |
 | docs:check | `scripts/doc-check.ts` | every ```ts block in docs/ + README compiles |
 
 ## No comments in source
@@ -48,7 +48,7 @@ rather than imported from the workspace's `@workspace/guardrail` because this re
 
 - `src/` — the library: core modules, `src/signal.ts` (the reactive layer), one entry `index.ts`
 - `src/ui/` — DOM rendering: `insert`, `props`, `component`, `render`, `defer`, `jsx-runtime`, one entry `ui/index.ts`
-- `docs/en`, `docs/zh` — nine-chapter tutorial, compiled by `docs:check`
+- `docs/en`, `docs/zh` — eleven-chapter tutorial, compiled by `docs:check`
 - `examples/` — runnable, compiled by `docs:check` like the docs; `examples/ui/` is the browser demo
 - `test/` — `bun test`; `test/types/` is type-asserted via `assertType`
 - `benchmark/` — safe-ts vs Effect lanes; `bun run bench`
@@ -59,8 +59,10 @@ rather than imported from the workspace's `@workspace/guardrail` because this re
 
 - One lazy `Safe<A, E>`, one boundary `Safe.call`, one sequencer `Safe.try`
 - One cleanup primitive `Safe.defer`; `Pipe.defer` is the per-Safe twin
-- `Pipe` is seven ops: `timeout, retry, defer, scoped, catchTag,
+- Fused instance methods — `map, flatMap, tap, catchAll` — append to one ops list per chain and
+  drive inline in the caller's ctx; `Pipe` is seven ops: `timeout, retry, defer, scoped, catchTag,
   uninterruptible, interruptible`
+- Two entries: `Runtime.run` (async) and `Runtime.runSync` (refuses a program that goes async)
 - `Outcome` is four arms: `success | fail | die | interrupt`
 - `src/signal.ts` adds the reactive graph: `signal`, `computed`, `task`,
   `watch`, `batch`, `untrack`, `Mount`
