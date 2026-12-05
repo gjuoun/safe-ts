@@ -1,4 +1,4 @@
-import { mount, signal as ui, Text, View } from "nsh";
+import { mount, Text, signal as ui, View } from "nsh";
 import { computed, Runtime, Safe, signal, task, watch } from "../../packages/safe-ts/src/index.ts";
 
 const count = signal(0);

@@ -24,7 +24,12 @@ test("restarting a safe-ts task aborts the run in flight", async () => {
 	await sleep(400);
 	expect(app.texts()).toContain("done: quote 0");
 	const readAborted = (): number =>
-		Number(app.texts().find((t) => t.startsWith("aborted "))!.slice("aborted ".length));
+		Number(
+			app
+				.texts()
+				.find((t) => t.startsWith("aborted "))!
+				.slice("aborted ".length),
+		);
 	const before = readAborted();
 
 	await app.press("Tap");
