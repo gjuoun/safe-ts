@@ -26,7 +26,7 @@ import {
 	type MapArrayOptions,
 	mapArray,
 } from "./list.ts";
-import { setProp, splitProps } from "./props.ts";
+import { setProp, splitProps, type UseDirectiveArg } from "./props.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
 
 declare module "@gjuoun/safe-ts" {
@@ -55,6 +55,7 @@ export type {
 	ShowOptions,
 	SlotProps,
 	SwitchOptions,
+	UseDirectiveArg,
 };
 export {
 	component,
