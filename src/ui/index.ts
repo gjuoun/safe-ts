@@ -26,7 +26,7 @@ import {
 	type MapArrayOptions,
 	mapArray,
 } from "./list.ts";
-import { setProp } from "./props.ts";
+import { setProp, splitProps } from "./props.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
 
 declare module "@gjuoun/safe-ts" {
@@ -70,6 +70,7 @@ export {
 	Show,
 	Switch,
 	setProp,
+	splitProps,
 	toNode,
 	use,
 };

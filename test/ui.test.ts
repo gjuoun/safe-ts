@@ -16,6 +16,7 @@ import {
 	Show,
 	Switch,
 	setProp,
+	splitProps,
 	toNode,
 	use,
 } from "../src/ui/index.ts";
@@ -638,6 +639,18 @@ test("Switch runs only the first matching branch", async () => {
 	state("c");
 	expect(node.textContent).toBe("none");
 	await unmount();
+});
+test("splitProps preserves accessor-ness", () => {
+	const theme = signal("dark");
+	const handler = (): void => {};
+	const props = { class: () => theme(), id: "root", onClick: handler };
+	const [picked, rest] = splitProps(props, "class", "id");
+	expect(picked.class).toBe(props.class);
+	expect(typeof picked.id).toBe("function");
+	expect((picked.id as unknown as () => string)()).toBe("root");
+	expect(rest.id).toBeUndefined();
+	expect(rest.onClick).toBe(handler);
+	expect(rest.class).toBeUndefined();
 });
 test("For renders items and falls back when empty", async () => {
 	const items = signal<readonly string[]>([]);
