@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { type Outcome, Runtime, Safe, signal } from "@gjuoun/safe-ts";
+import { type Outcome, Runtime, Safe, signal, watch } from "@gjuoun/safe-ts";
 import { Window } from "happy-dom";
 import {
 	component,
+	computed,
 	contextKey,
 	defer,
 	For,
+	Index,
+	indexArray,
 	insert,
 	Match,
 	mapArray,
@@ -15,10 +18,8 @@ import {
 	Show,
 	Switch,
 	setProp,
-	splitProps,
-	toNode,
-	uniqueId,
-	use,
+	splitProps,	toNode,
+	uniqueId,	use,
 } from "../src/index.ts";
 import { jsx } from "../src/jsx-runtime.ts";
 
@@ -683,7 +684,7 @@ test("use: directive runs on element creation with accessor", async () => {
 		calls.push(`${el.nodeName}:${arg()}`);
 	};
 	const { node, unmount } = mountTree(() => jsx("div", { "use:marker": directive }));
-	expect(calls).toEqual([`DIV:${directive}`]);
+	expect(calls).toEqual(["DIV:" + directive]);
 	expect(node.nodeName).toBe("DIV");
 	await unmount();
 });
@@ -694,9 +695,7 @@ test("use: directive tuple passes the argument accessor", async () => {
 		el.setAttribute("title", arg());
 		calls.push(`tip:${arg()}`);
 	};
-	const { node, unmount } = mountTree(() =>
-		jsx("button", { "use:tooltip": [tooltip, "hello"] }),
-	);
+	const { node, unmount } = mountTree(() => jsx("button", { "use:tooltip": [tooltip, "hello"] }));
 	expect((node as Element).getAttribute("title")).toBe("hello");
 	expect(calls).toEqual(["tip:hello"]);
 	await unmount();
@@ -709,3 +708,80 @@ test("uniqueId returns stable unique ids", () => {
 	expect(a).toMatch(/^safe-\d+$/);
 	expect(a).toBe(a);
 });
+
+test("indexArray keeps nodes stable across duplicate values", async () => {
+	const items = signal<readonly string[]>(["a", "b", "a"]);
+	let renders = 0;
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			indexArray(items, (item, index) => {
+				renders++;
+				const li = document.createElement("li");
+				insert(li, () => `${index}:${item()}`);
+				return li;
+			}),
+		);
+		return box;
+	});
+	const lis = () => [...(node as Element).querySelectorAll("li")];
+	expect(node.textContent).toBe("0:a1:b2:a");
+	const before = lis();
+	items(["a", "a", "a"]);
+	expect(node.textContent).toBe("0:a1:a2:a");
+	expect(renders).toBe(3);
+	expect(lis()[0]).toBe(before[0]);
+	expect(lis()[1]).toBe(before[1]);
+	expect(lis()[2]).toBe(before[2]);
+	await unmount();
+});
+
+test("indexArray closes trailing scopes on shrink", async () => {
+	const items = signal<readonly string[]>(["a", "b", "c"]);
+	const cleanups: string[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			indexArray(items, (item) => {
+				defer(() => cleanups.push(item()));
+				const li = document.createElement("li");
+				li.textContent = item();
+				return li;
+			}),
+		);
+		return box;
+	});
+	items(["a"]);
+	expect(cleanups).toEqual(["c", "b"]);
+	expect((node as Element).querySelectorAll("li").length).toBe(1);
+	await unmount();
+	expect(cleanups).toEqual(["c", "b", "a"]);
+});
+
+test("Index renders positions and falls back when empty", async () => {
+	const items = signal<readonly string[]>([]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		box.append(
+			Index({
+				each: items,
+				fallback: () => "empty",
+				children: (item, index) => {
+					const li = document.createElement("li");
+					insert(li, () => `${index}=${item()}`);
+					return li;
+				},
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("empty");
+	items(["x", "y"]);
+	expect(node.textContent).toBe("0=x1=y");
+	items([]);
+	expect(node.textContent).toBe("empty");
+	await unmount();
+});
+
