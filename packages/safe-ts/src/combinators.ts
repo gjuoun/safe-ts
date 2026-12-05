@@ -4,7 +4,6 @@ import { isThenable, Outcome } from "./outcome.ts";
 import { Policy } from "./policy.ts";
 import {
 	appendOp,
-	type Ctx,
 	deriveCtx,
 	exec,
 	type FusedOp,

@@ -89,18 +89,41 @@ its `Mount` signal. `die` is contained at the same slot and reported through `re
 There is no new lifecycle primitive. `Safe.defer` and `Scope` are the whole story: every subscription,
 listener and binding registers on the scope that owns it, so aborting the root run unmounts the tree.
 
+`mount` is the entry that does it for you — one call, the container as an argument, a handle back:
+
+```ts
+import { mount } from "@gjuoun/safe-ui";
+
+const app = mount(App, document.getElementById("app")!);
+
+await app.dispose(); // aborts the run, fires every defer, removes the tree
+```
+
+`app.done` settles when the run ends, so shutdown is awaitable. Pass `{ signal }` to tie the mount to a
+parent lifetime; an abort of that signal disposes it too.
+
+Underneath, `mount` is `render` plus three lines you would otherwise write every time:
+
 ```ts
 const app = Safe.try(function* () {
 	const node = yield* render(App());
-	document.body.appendChild(node);
+	target.appendChild(node);
 	yield* Safe.defer(() => {
 		node.remove();
 	});
-	yield* Safe.call(() => new Promise<never>(() => {}));
+	yield* Safe.call((s) => new Promise<void>((resolve) => s.onCancel(resolve)));
 });
 
 Runtime.run(app);
 ```
+
+The last step is the one worth understanding: a `Safe.try` body that returns closes its own `Scope` and
+fires every `defer` inside it, so a mounted tree needs a step that **never settles** until abort. `onCancel`
+is that step — unlike a never-resolving promise, it lets the run end cleanly.
+
+`render` stays pure and returns `Safe<Node>`; `mount` is the DOM entry that runs it. Server rendering and
+hydration are deliberately absent — a future `hydrate(input, target)` slots in beside `mount` without
+changing either.
 
 ## Not in this package
 
