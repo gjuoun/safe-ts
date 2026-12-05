@@ -410,6 +410,71 @@ export interface SafeStatics extends SafeBaseStatics {}
 export interface Safe<A, E> extends SafeBase<A, E> {}
 export const Safe: SafeStatics = SafeBase as unknown as SafeStatics;
 
+export type FusedOp = (
+	outcome: Outcome<any, any>,
+	ctx: Ctx,
+) => Outcome<any, any> | Promise<Outcome<any, any>>;
+
+const chainOps = (
+	pending: PromiseLike<Outcome<any, any>>,
+	ops: FusedOp[],
+	from: number,
+	count: number,
+	ctx: Ctx,
+): Promise<Outcome<any, any>> => {
+	let acc: Promise<Outcome<any, any>> = Promise.resolve(pending);
+	for (let i = from; i < count; i++) {
+		const op = ops[i] as FusedOp;
+		acc = acc.then(
+			(o) => op(o, ctx),
+			(defect) => Outcome.die(defect),
+		);
+	}
+	return acc;
+};
+
+const driveFused = (
+	source: Safe<any, any>,
+	ops: FusedOp[],
+	count: number,
+	ctx: Ctx,
+): Outcome<any, any> | Promise<Outcome<any, any>> => {
+	let out = exec(source, ctx);
+	for (let i = 0; i < count; i++) {
+		if (isThenable(out)) return chainOps(out, ops, i, count, ctx);
+		out = (ops[i] as FusedOp)(out, ctx);
+	}
+	return out;
+};
+
+class FusedSafe extends SafeBase<any, any> {
+	constructor(
+		readonly source: Safe<any, any>,
+		readonly ops: FusedOp[],
+		readonly count: number,
+	) {
+		super((ctx) => driveFused(source, ops, count, ctx));
+		this.sealed = true;
+	}
+}
+
+export const appendOp = <A, E>(safe: Safe<any, any>, op: FusedOp): Safe<A, E> => {
+	if (safe instanceof FusedSafe) {
+		if (safe.ops.length === safe.count) {
+			safe.ops.push(op);
+		} else {
+			const ops = safe.ops.slice(0, safe.count);
+			ops.push(op);
+			return appendFresh<A, E>(safe.source, ops);
+		}
+		return appendFresh<A, E>(safe.source, safe.ops);
+	}
+	return appendFresh<A, E>(safe, [op]);
+};
+
+const appendFresh = <A, E>(source: Safe<any, any>, ops: FusedOp[]): Safe<A, E> =>
+	new FusedSafe(source, ops, ops.length) as unknown as Safe<A, E>;
+
 class PureSafe<A> extends SafeBase<A, never> {
 	constructor(readonly value: A) {
 		super(() => Outcome.succeed(value));
