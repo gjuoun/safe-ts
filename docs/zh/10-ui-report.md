@@ -27,7 +27,7 @@
 | `defer.ts` | ambient scope 栈、`defer`、缺陷上报链 |
 | `render.ts` | `render(input, { onDefect? })` —— 整棵树的 root scope |
 | `jsx-runtime.ts` | `jsx`/`jsxs`/`jsxDEV`/`Fragment` + 供 `tsc` 使用的 `JSX` 命名空间 |
-| `index.ts` | `safe-ui` 门面：核心 `Safe` 扩展 `component`，加 signal 层再导出 |
+| `index.ts` | `@gjuoun/safe-ui` 门面：核心 `Safe` 扩展 `component`，加 signal 层再导出 |
 
 ## 语义速览
 

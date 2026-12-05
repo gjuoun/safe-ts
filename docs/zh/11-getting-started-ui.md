@@ -31,21 +31,28 @@ JSX 转换用 TypeScript 自带的 automatic runtime —— 零插件。四个�
 	"compilerOptions": {
 		"lib": ["ESNext", "DOM", "DOM.Iterable"],
 		"jsx": "react-jsx",
-		"jsxImportSource": "safe-ui",
+		"jsxImportSource": "@gjuoun/safe-ui",
 		"paths": {
-			"safe-ui": ["./src/ui/index.ts"],
-			"safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
-			"safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
+			"@gjuoun/safe-ui": ["./src/ui/index.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
 		}
 	}
 }
 ```
 
-`tsc` 通过别名解析 `safe-ui/jsx-runtime` —— 该模块导出 `jsx`/`jsxs`/
+`tsc` 通过别名解析 `@gjuoun/safe-ui/jsx-runtime` —— 该模块导出 `jsx`/`jsxs`/
 `jsxDEV`/`Fragment`，以及 `tsc` 做类型检查所依据的 `JSX` 命名空间。Bun
 的打包器读同一份 `paths`：dev 模式下它的转换会导入 `jsx-dev-runtime`
-入口，所以有第三行。消费已发布的包时，把别名指向安装好的 `dist/ui`
-文件。
+入口，所以有第三行。消费已发布的包时，整块 `paths` 都可以删掉，改为一并安装：
+
+```sh
+bun add @gjuoun/safe-ts @gjuoun/safe-ui
+```
+
+`@gjuoun/safe-ui` 以 peer 方式依赖核心，运行时只有一个 `Safe`。它的类型
+会增强核心：只有在 import 过 `@gjuoun/safe-ui` 之后，`Safe.component` 才存在
+于类型系统中，而 UI 入口本身就是安装它的那次副作用。
 
 ## 从零跑 demo
 
