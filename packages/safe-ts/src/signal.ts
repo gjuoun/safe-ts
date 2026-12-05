@@ -375,11 +375,23 @@ export function task<A, E, Args extends unknown[]>(
 ): Task<A, E, Args> {
 	const node = new TaskNode(fn);
 	const accessor = (): Mount<A, E> => node.get();
-	return Object.assign(accessor, {
-		peek: (): Mount<A, E> => node.peek(),
-		subscribe: (notify: (mount: Mount<A, E>) => void): (() => void) =>
-			subscribeHost(node, () => node.peek(), notify),
-		call: (...args: Args): void => node.call(...args),
+	return Object.defineProperties(accessor, {
+		peek: {
+			value: (): Mount<A, E> => node.peek(),
+			writable: true,
+			configurable: true,
+		},
+		subscribe: {
+			value: (notify: (mount: Mount<A, E>) => void): (() => void) =>
+				subscribeHost(node, () => node.peek(), notify),
+			writable: true,
+			configurable: true,
+		},
+		call: {
+			value: (...args: Args): void => node.call(...args),
+			writable: true,
+			configurable: true,
+		},
 	}) as Task<A, E, Args>;
 }
 

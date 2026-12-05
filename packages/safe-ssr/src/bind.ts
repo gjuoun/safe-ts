@@ -1,14 +1,18 @@
+import { createDomHost } from "@gjuoun/safe-ui/host";
 import { isOpenMarkerData, readMarker, skipToClose } from "@gjuoun/safe-ui/markers";
 import type { SComment, SElement, SNode, SParent } from "./snode.ts";
 
 export interface BindResult {
 	readonly misses: number;
+	readonly disposables: (() => void)[];
 }
 
 interface Ctx {
 	doc: Document;
 	misses: number;
 	mismatch: (reason: string) => void;
+	disposables: (() => void)[];
+	dom: ReturnType<typeof createDomHost>;
 }
 
 export function bind(root: SParent, into: Node, mismatch?: (reason: string) => void): BindResult {
@@ -16,9 +20,11 @@ export function bind(root: SParent, into: Node, mismatch?: (reason: string) => v
 		doc: into.ownerDocument ?? globalThis.document,
 		misses: 0,
 		mismatch: mismatch ?? (() => {}),
+		disposables: [],
+		dom: createDomHost(into.ownerDocument ?? globalThis.document),
 	};
 	bindChildren(root.children, into, into.firstChild, ctx);
-	return { misses: ctx.misses };
+	return { misses: ctx.misses, disposables: ctx.disposables };
 }
 
 function bindChildren(tokens: SNode[], parent: Node, cursor: Node | null, ctx: Ctx): Node | null {
@@ -146,6 +152,9 @@ function adoptElement(token: SElement, el: Element, ctx: Ctx): void {
 	token.bound = el;
 	for (const [name, value] of token.attrs) {
 		if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+	}
+	for (const [key, accessor] of token.accessorProps) {
+		ctx.disposables.push(ctx.dom.bindProp(el, key, accessor));
 	}
 	for (const [type, listener] of token.listeners) el.addEventListener(type, listener);
 	for (const arg of token.directives) applyDirectiveOn(el, arg);

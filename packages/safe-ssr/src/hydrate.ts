@@ -33,6 +33,7 @@ const phased = (descriptor: Host, dom: Host): Host & { useDom(): void } => {
 		createComment: forward("createComment") as Host["createComment"],
 		createFragment: forward("createFragment") as Host["createFragment"],
 		setProp: forward("setProp") as Host["setProp"],
+		bindProp: forward("bindProp") as Host["bindProp"],
 		bindListener: forward("bindListener") as Host["bindListener"],
 		applyRef: forward("applyRef") as Host["applyRef"],
 		applyDirective: forward("applyDirective") as Host["applyDirective"],
@@ -91,8 +92,11 @@ export function hydrate(
 		tokenRoot.appendChild(new SComment("["));
 		tokenRoot.appendChild(node as SNode);
 		tokenRoot.appendChild(new SComment("]"));
-		bind(tokenRoot, target as unknown as Node, options?.onMismatch);
+		const bound = bind(tokenRoot, target as unknown as Node, options?.onMismatch);
 		host.useDom();
+		yield* Safe.defer(() => {
+			for (const dispose of bound.disposables) dispose();
+		});
 		yield* Safe.call((scheduler) => new Promise<void>((resolve) => scheduler.onCancel(resolve)));
 	});
 

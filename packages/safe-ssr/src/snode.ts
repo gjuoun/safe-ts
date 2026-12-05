@@ -69,6 +69,7 @@ export class SElement extends SParent {
 	readonly listeners: [string, EventListener][] = [];
 	readonly refs: unknown[] = [];
 	readonly directives: unknown[] = [];
+	readonly accessorProps: [string, () => unknown][] = [];
 
 	constructor(readonly tagName: string) {
 		super();

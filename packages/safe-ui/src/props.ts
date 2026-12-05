@@ -1,4 +1,3 @@
-import { watch } from "@gjuoun/safe-ts";
 import { defer } from "./defer.ts";
 import { currentHost, type Host } from "./host.ts";
 
@@ -38,12 +37,8 @@ export function setProp(el: Element, key: string, value: unknown, host?: Host): 
 			defer(unbind);
 			return;
 		}
-		const read = value as () => unknown;
-		const unsub = watch(
-			() => read(),
-			(next) => h.setProp(el, key, next),
-		);
-		defer(unsub);
+		const unbind = h.bindProp(el, key, value as () => unknown);
+		defer(unbind);
 		return;
 	}
 	h.setProp(el, key, value);

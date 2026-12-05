@@ -8,6 +8,7 @@
 			"@gjuoun/safe-ts/internal": ["../safe-ts/src/internal.ts"],
 			"@gjuoun/safe-ui": ["../safe-ui/src/index.ts"],
 			"@gjuoun/safe-ui/jsx-runtime": ["../safe-ui/src/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["../safe-ui/src/jsx-runtime.ts"],
 			"@gjuoun/safe-ui/host": ["../safe-ui/src/host.ts"],
 			"@gjuoun/safe-ui/defer": ["../safe-ui/src/defer.ts"],
 			"@gjuoun/safe-ui/markers": ["../safe-ui/src/markers.ts"],

@@ -3,6 +3,12 @@
 Server-rendered markup hydrated client-side — `@gjuoun/safe-ssr`'s `renderToString` +
 `hydrate` over the same component tree as `examples/ui`.
 
+Mutations go to `https://jsonplaceholder.typicode.com` — add is `POST /todos`, edit and
+toggle are `PUT /todos/:id`, remove is `DELETE /todos/:id`. Each update is optimistic: the
+UI applies it immediately and shows `data-mutation-error` plus a revert if the request
+fails. JSONPlaceholder persists nothing, so writes succeed but a reload re-fetches the
+seeded list.
+
 ## Build and open
 
 ```sh
@@ -14,5 +20,5 @@ open http://localhost:3940
 ## Verify headlessly
 
 ```sh
-bun run ~/.notebook/project/gjuoun/safe-ts/plan/scripts/ssr-smoke.ts
+bun test examples/todo.test.ts
 ```

@@ -33,6 +33,7 @@ const counting = (host: Host): Host & { calls: Calls } => {
 		setProp: wrap("setProp", (el: Element, key: string, value: unknown) =>
 			host.setProp(el, key, value),
 		),
+		bindProp: (el, key, accessor) => host.bindProp(el, key, accessor),
 		bindListener: wrap("bindListener", (el: Element, type: string, l: EventListener) =>
 			host.bindListener(el, type, l),
 		),
