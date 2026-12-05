@@ -123,8 +123,17 @@ jobs:
         # The ui peers on the core, so the core must land first.
         run: |
           set -euo pipefail
-          (cd packages/safe-ts && npm publish --provenance --ignore-scripts)
-          (cd packages/safe-ui && npm publish --provenance --ignore-scripts)
+          version=$(node -p "require('./packages/safe-ts/package.json').version")
+          publish() {
+            pkg="$1"; dir="$2"
+            if npm view "$pkg@$version" version >/dev/null 2>&1; then
+              echo "$pkg@$version is already published — skipping"
+              return 0
+            fi
+            (cd "$dir" && npm publish --provenance --access public --ignore-scripts)
+          }
+          publish @gjuoun/safe-ts packages/safe-ts
+          publish @gjuoun/safe-ui packages/safe-ui
 
       - name: Push commit and tag
         run: |
