@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { type Outcome, Runtime, Safe, signal } from "@gjuoun/safe-ts";
 import { Window } from "happy-dom";
-import { type Outcome, Runtime, Safe } from "../src/index.ts";
-import { signal } from "../src/signal.ts";
 import {
 	component,
 	contextKey,
@@ -19,8 +18,8 @@ import {
 	splitProps,
 	toNode,
 	use,
-} from "../src/ui/index.ts";
-import { jsx } from "../src/ui/jsx-runtime.ts";
+} from "../src/index.ts";
+import { jsx } from "../src/jsx-runtime.ts";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 

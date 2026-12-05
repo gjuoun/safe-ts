@@ -1,5 +1,5 @@
-import { Outcome } from "../outcome.ts";
-import { Scope } from "../scope.ts";
+import { Outcome } from "@gjuoun/safe-ts";
+import { Scope } from "@gjuoun/safe-ts/internal";
 import { currentScope, defer, popScope, pushScope } from "./defer.ts";
 import { type ChildValue, toNode } from "./insert.ts";
 

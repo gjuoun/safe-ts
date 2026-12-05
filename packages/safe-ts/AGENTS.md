@@ -6,7 +6,7 @@ a change that breaks a gate below is rejected even when it works.
 ## Gates — one command, before every commit
 
 ```bash
-bun run check    # guardrail: typecheck → biome → no-comments → test → docs:check
+bun run check    # from the repo root: biome → both packages → build → packaging
 ```
 
 `scripts/guardrail.ts` runs all five gates in order and exits non-zero on the
@@ -19,7 +19,7 @@ the exit code.
 | biome | `biome check .` | lint + format (single `biome.json`), plus the `no-as` plugin |
 | no-as | `biome check .` + `rules/no-as.grit` | zero `as` assertions in `examples/` and `benchmark/` |
 | no-comments | `scripts/no-comments.ts` | zero comments in source (see below) |
-| test | `bun test` | behavior, 184 tests |
+| test | `bun test` | behavior, 197 tests across both packages |
 | docs:check | `scripts/doc-check.ts` | every ```ts block in docs/ + README compiles |
 
 ## No comments in source
@@ -46,8 +46,12 @@ rather than imported from the workspace's `@workspace/guardrail` because this re
 
 ## Layout
 
-- `src/` — the library: core modules, `src/signal.ts` (the reactive layer), one entry `index.ts`
-- `src/ui/` — DOM rendering: `insert`, `props`, `component`, `render`, `defer`, `jsx-runtime`, one entry `ui/index.ts`
+A bun workspace: `packages/safe-ts` (the core) and `packages/safe-ui` (the UI layer), one
+root `bun.lock`, one root `biome.json`, and `rules/no-as.grit` at the root because the rule
+spans both packages.
+
+- `packages/safe-ts/src/` — the library: core modules, `src/signal.ts` (the reactive layer), one entry `index.ts`
+- `packages/safe-ui/src/` — DOM rendering: `insert`, `props`, `component`, `render`, `defer`, `context`, `list`, `control`, `jsx-runtime`, one entry `index.ts`
 - `docs/en`, `docs/zh` — eleven-chapter tutorial, compiled by `docs:check`
 - `examples/` — runnable, compiled by `docs:check` like the docs; `examples/ui/` is the browser demo
 - `test/` — `bun test`; `test/types/` is type-asserted via `assertType`

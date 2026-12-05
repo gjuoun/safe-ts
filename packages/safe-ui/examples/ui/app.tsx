@@ -1,4 +1,4 @@
-import { Errors, type ErrorsOf, Runtime } from "../../src/index.ts";
+import { Errors, type ErrorsOf, Runtime } from "@gjuoun/safe-ts";
 import {
 	batch,
 	computed,
@@ -11,7 +11,7 @@ import {
 	signal,
 	task,
 	use,
-} from "../../src/ui/index.ts";
+} from "../../src/index.ts";
 
 const errs = Errors.define({
 	network: (message: string, url: string) => ({ message, url }),

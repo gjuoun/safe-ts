@@ -7,12 +7,10 @@ const run = (label: string, args: string[]) => {
 };
 
 const checks: [string, string[]][] = [
-	["typecheck", ["bunx", "tsc", "--noEmit"]],
 	["biome", ["bunx", "biome", "check", "."]],
-	["no-comments", ["bun", "scripts/no-comments.ts"]],
-	["test", ["bun", "test"]],
+	["packages", ["bun", "run", "--filter", "*", "check"]],
+	["build", ["bun", "run", "build"]],
 	["packaging", ["bun", "scripts/packaging-check.ts"]],
-	["docs:check", ["bun", "scripts/doc-check.ts"]],
 ];
 
 for (const [label, args] of checks) run(label, args);

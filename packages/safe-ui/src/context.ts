@@ -1,4 +1,4 @@
-import type { Scope } from "../scope.ts";
+import type { Scope } from "@gjuoun/safe-ts/internal";
 import { currentScope, parentScope } from "./defer.ts";
 
 export interface ContextKey<T> {

@@ -1,0 +1,66 @@
+{
+	"name": "@gjuoun/safe-ts",
+	"version": "0.2.0",
+	"description": "One effect system for TypeScript without a fiber runtime: a lazy Safe<A, E> with one Safe.call boundary, Safe.try sequencing, a Scheduler for cancellation, a flat Outcome and finalizers.",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./internal": {
+			"types": "./dist/internal.d.ts",
+			"import": "./dist/internal.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"sideEffects": false,
+	"license": "MIT",
+	"keywords": [
+		"typescript",
+		"effect",
+		"result",
+		"typed-errors",
+		"dependency-injection",
+		"cancellation",
+		"zero-dependencies",
+		"esm"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/gjuoun/safe-ts.git"
+	},
+	"homepage": "https://github.com/gjuoun/safe-ts#readme",
+	"bugs": {
+		"url": "https://github.com/gjuoun/safe-ts/issues"
+	},
+	"engines": {
+		"node": ">=20.3"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"no-comments": "bun scripts/no-comments.ts",
+		"test": "bun test",
+		"build": "bun run scripts/build.ts",
+		"prepare": "bun run build",
+		"prepublishOnly": "bun run check && bun run build",
+		"docs:check": "bun run scripts/doc-check.ts",
+		"bench": "bun run --cwd benchmark bench",
+		"bench:tax": "bun run --cwd benchmark bench:tax",
+		"check": "bun scripts/guardrail.ts"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"dts-bundle-generator": "10",
+		"typescript": "5.9.3"
+	}
+}

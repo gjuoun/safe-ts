@@ -1,40 +1,41 @@
 const fail = (message: string): never => {
-	console.error("packaging: " + message);
+	console.error(`packaging: ${message}`);
 	process.exit(1);
 };
 
-const run = (args: string[]) => {
-	const proc = Bun.spawnSync(args, { stdout: "inherit", stderr: "inherit" });
-	if (proc.exitCode !== 0) process.exit(proc.exitCode ?? 1);
-};
-
-run(["bun", "run", "scripts/build.ts"]);
-
-type UiPackage = {
+type Manifest = {
+	name?: string;
+	version?: string;
 	exports?: Record<string, unknown>;
 	sideEffects?: unknown;
 	peerDependencies?: Record<string, string>;
 };
-const ui: UiPackage = await Bun.file("dist-ui/package.json").json();
-const core: { exports?: Record<string, unknown> } = await Bun.file("package.json").json();
 
-if (core.exports?.["./ui"] !== undefined) fail("core still exports ./ui — two copies could ship");
+const core: Manifest = await Bun.file("packages/safe-ts/package.json").json();
+const ui: Manifest = await Bun.file("packages/safe-ui/package.json").json();
+
+if (core.exports?.["./ui"] !== undefined)
+	fail("the core still exports ./ui — two copies could ship");
 if (ui.peerDependencies?.["@gjuoun/safe-ts"] === undefined)
-	fail("dist-ui/package.json has no peer dependency on the core");
-if (!Array.isArray(ui.sideEffects) || !ui.sideEffects.includes("./ui.js"))
-	fail('dist-ui/package.json must declare sideEffects ["./ui.js"]');
+	fail("the ui package has no peer dependency on the core");
+if (!Array.isArray(ui.sideEffects) || !ui.sideEffects.includes("./dist/ui.js"))
+	fail('the ui package must declare sideEffects ["./dist/ui.js"]');
 for (const subpath of [".", "./jsx-runtime", "./jsx-dev-runtime"]) {
 	if (ui.exports?.[subpath] === undefined)
-		fail("dist-ui/package.json is missing the " + subpath + " export");
+		fail("the ui package is missing the " + subpath + " export");
 }
+if (core.version !== ui.version) fail(`versions disagree: core ${core.version}, ui ${ui.version}`);
+const peer = ui.peerDependencies?.["@gjuoun/safe-ts"];
+if (peer !== `^${ui.version}`)
+	fail(`the ui peer range ${peer} does not match its version ${ui.version}`);
 
-const uiJs = await Bun.file("dist-ui/ui.js").text();
-if (uiJs.includes("class SafeBase")) fail("dist-ui/ui.js embeds the core — Safe would exist twice");
+const uiJs = await Bun.file("packages/safe-ui/dist/ui.js").text();
+if (uiJs.includes("class SafeBase")) fail("the ui bundle embeds the core — Safe would exist twice");
 if (!uiJs.includes('from "@gjuoun/safe-ts"'))
-	fail("dist-ui/ui.js does not import the core package");
+	fail("the ui bundle does not import the core package");
 
-const coreJs = await Bun.file("dist/internal.js").text();
+const coreJs = await Bun.file("packages/safe-ts/dist/internal.js").text();
 if (!coreJs.includes('from "./safe.js"'))
 	fail("dist/internal.js does not re-export from the shared core module");
 
-console.log("packaging: core has no ./ui, ui peers on the core, ui.js carries no core copy");
+console.log("packaging: one core, ui peers on it, one version, no embedded copy");

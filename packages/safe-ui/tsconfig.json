@@ -1,0 +1,15 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"jsx": "react-jsx",
+		"jsxImportSource": "@gjuoun/safe-ui",
+		"paths": {
+			"@gjuoun/safe-ts": ["../safe-ts/src/index.ts"],
+			"@gjuoun/safe-ts/internal": ["../safe-ts/src/internal.ts"],
+			"@gjuoun/safe-ui": ["./src/index.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["./src/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/jsx-runtime.ts"]
+		}
+	},
+	"include": ["src", "test", "examples"]
+}

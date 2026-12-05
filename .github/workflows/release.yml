@@ -98,16 +98,17 @@ jobs:
           BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
-          npm version "$BUMP" --no-git-tag-version >/dev/null
-          version=$(node -p "require('./package.json').version")
-          tag="v$version"
+          current=$(node -p "require('./packages/safe-ts/package.json').version")
+          next=$(npx -y semver@7 "$current" -i "$BUMP")
+          bun run version "$next"
+          tag="v$next"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo "Tag $tag already exists" >&2
             exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json
+          git add packages/safe-ts/package.json packages/safe-ui/package.json bun.lock
           git commit -m "chore(release): $tag [skip ci]"
           git tag -a "$tag" -m "$tag"
           echo "TAG=$tag" >> "$GITHUB_ENV"
@@ -115,11 +116,15 @@ jobs:
       - name: Upgrade npm for trusted publishing
         run: npm install -g npm@latest
 
-      - name: Publish to npm
+      - name: Publish the core, then the ui
         # Trusted publishing: npm exchanges this job's OIDC token for a publish
         # credential, so no NPM_TOKEN is used. Gates and build already ran above;
         # --ignore-scripts skips the prepublishOnly hook so the build is not repeated.
-        run: npm publish --provenance --ignore-scripts
+        # The ui peers on the core, so the core must land first.
+        run: |
+          set -euo pipefail
+          (cd packages/safe-ts && npm publish --provenance --ignore-scripts)
+          (cd packages/safe-ui && npm publish --provenance --ignore-scripts)
 
       - name: Push commit and tag
         run: |
