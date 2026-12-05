@@ -44,5 +44,14 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/gjuoun/safe-ts.git",
+		"directory": "packages/safe-ui"
+	},
+	"homepage": "https://github.com/gjuoun/safe-ts/tree/main/packages/safe-ui#readme",
+	"bugs": {
+		"url": "https://github.com/gjuoun/safe-ts/issues"
+	},
 	"license": "MIT"
 }
