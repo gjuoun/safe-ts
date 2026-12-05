@@ -20,7 +20,9 @@
 		}
 	},
 	"files": [
-		"dist"
+		"dist",
+		"README.md",
+		"LICENSE"
 	],
 	"sideEffects": [
 		"./dist/ui.js"
