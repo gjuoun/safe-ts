@@ -36,7 +36,7 @@
 		"@gjuoun/safe-ts": "^0.2.0"
 	},
 	"devDependencies": {
-		"@gjuoun/safe-ts": "workspace:*",
+		"@gjuoun/safe-ts": "^0.2.0",
 		"happy-dom": "^21.0.4"
 	},
 	"publishConfig": {
