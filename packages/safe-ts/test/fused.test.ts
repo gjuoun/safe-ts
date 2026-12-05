@@ -5,7 +5,7 @@ import { Outcome } from "../src/outcome.ts";
 import { run, Safe } from "../src/safe.ts";
 
 const e = defineErrors({
-	not_found: (id: string) => ({ message: "no " + id, id }),
+	not_found: (id: string) => ({ message: `no ${id}`, id }),
 	boom: () => ({ message: "boom" }),
 });
 

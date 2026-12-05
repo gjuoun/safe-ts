@@ -90,6 +90,17 @@ read, so their dependencies are untracked until they matter.
 become accessors (functions pass through, statics wrap in `() => v`), the
 rest object is untouched for forwarding.
 
+## The host boundary
+
+Every node creation and prop write goes through `Host` (`src/host.ts`): the renderer
+never references `document`. `Host` carries the create ops plus `setProp`,
+`bindListener`, `applyRef`, `applyDirective`; `render` binds it to the run's
+scope, `scopedChild` re-binds it around the component body so async continuations
+resolve the same backend. The DOM host is the default; `@gjuoun/safe-ssr`'s string
+backend is a second host — same renderer, different node factory. `uniqueId` mints
+per render scope (`WeakMap<Scope, number>`), so server and client produce identical
+id sequences for identical trees.
+
 A prop named `use:name` never becomes an attribute: it names a directive —
 a function invoked once at element creation. A bare function value receives
 `(el, () => value)`; a `[fn, arg]` tuple receives `(el, () => arg)`. It
