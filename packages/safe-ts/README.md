@@ -60,14 +60,12 @@ await Runtime.run(getUser("u1"));
 
 </details>
 
-## Signal and UI layer
+## Signal layer
 
-The same `Safe` drives a reactive layer and a minimal DOM renderer: `signal`/
-`computed`/`task`/`watch` for the dependency graph, `render`/`materialize`/
-`Safe.component` for the tree. No VDOM, components run once, dynamic slots
-take accessors; `fail` is a required mount-point slot whenever `E` is not
-`never`, and `die` is contained and reported at the same boundary. See
-[examples/ui](./examples/ui) and [ARCHITECTURE.md](./ARCHITECTURE.md).
+`signal`/`computed`/`task`/`watch`/`batch`/`untrack` are part of this package: reads register on an
+observer stack, writes flush synchronously, and a `task` aborts its previous run when its inputs
+change. `Mount<A, E>` is what a `Safe` becomes once something observes it: one match covers every
+state a subscriber has to handle.
 
 ```ts
 import { signal, watch } from "@gjuoun/safe-ts";
@@ -78,7 +76,6 @@ count(5);
 unsub();
 ```
 
-The UI surface ships as its own package, `@gjuoun/safe-ui`, which peers on this one so a single `Safe` exists per process. `Safe.component` appears in the type system only once `@gjuoun/safe-ui` is imported.
 ## Measured
 
 Fourteen timed scenarios, both libraries building the program per call, five trials, a
