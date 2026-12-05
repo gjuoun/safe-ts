@@ -8,7 +8,10 @@
 			"@gjuoun/safe-ts/internal": ["../safe-ts/src/internal.ts"],
 			"@gjuoun/safe-ui": ["./src/index.ts"],
 			"@gjuoun/safe-ui/jsx-runtime": ["./src/jsx-runtime.ts"],
-			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/jsx-runtime.ts"]
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/markers": ["./src/markers.ts"],
+			"@gjuoun/safe-ui/host": ["./src/host.ts"],
+			"@gjuoun/safe-ui/defer": ["./src/defer.ts"]
 		}
 	},
 	"include": ["src", "test", "examples"]

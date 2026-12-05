@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
-const entry = `${root}src/index.ts`;
 const out = join(tmpdir(), "safe-ts-doc-check");
 
 await mkdir(out, { recursive: true });
@@ -25,38 +24,53 @@ for (const [lang, path] of targets) {
 		const found = text.matchAll(/```ts\n([\s\S]*?)```/g);
 		let i = 0;
 		for (const match of found) {
-			const code = (match[1] ?? "").replaceAll('from "@gjuoun/safe-ts"', `from "${entry}"`);
 			const path = `${out}/${lang}-${file.replace(/\.md$/, "")}-${i++}.ts`;
-			await writeFile(path, code);
+			await writeFile(path, match[1] ?? "");
 			files.push(path);
 			blocks++;
 		}
 	}
 }
 
-console.log(`doc-check: ${blocks} blocks from ${files.length === 0 ? 0 : "docs"} → ${out}`);
+console.log(`doc-check: ${blocks} blocks from docs → ${out}`);
 if (files.length === 0) process.exit(0);
 
-const proc = Bun.spawnSync(
-	[
-		"bunx",
-		"tsc",
-		"--noEmit",
-		"--strict",
-		"--target",
-		"esnext",
-		"--module",
-		"esnext",
-		"--moduleResolution",
-		"bundler",
-		"--skipLibCheck",
-		"--allowImportingTsExtensions",
-		"--types",
-		"bun",
-		...files,
-	],
-	{ stdout: "inherit", stderr: "inherit" },
-);
+const tsconfig = {
+	compilerOptions: {
+		lib: ["ESNext", "DOM", "DOM.Iterable"],
+		target: "ESNext",
+		module: "ESNext",
+		moduleResolution: "bundler",
+		allowImportingTsExtensions: true,
+		verbatimModuleSyntax: true,
+		noEmit: true,
+		strict: true,
+		skipLibCheck: true,
+		typeRoots: [join(root, "../..", "node_modules", "@types")],
+		jsx: "react-jsx",
+		jsxImportSource: "@gjuoun/safe-ui",
+		paths: {
+			"@gjuoun/safe-ts": [`${root}src/index.ts`],
+			"@gjuoun/safe-ts/internal": [`${root}src/internal.ts`],
+			"@gjuoun/safe-ui": [`${root}../safe-ui/src/index.ts`],
+			"@gjuoun/safe-ui/jsx-runtime": [`${root}../safe-ui/src/jsx-runtime.ts`],
+			"@gjuoun/safe-ui/jsx-dev-runtime": [`${root}../safe-ui/src/jsx-runtime.ts`],
+			"@gjuoun/safe-ui/host": [`${root}../safe-ui/src/host.ts`],
+			"@gjuoun/safe-ui/defer": [`${root}../safe-ui/src/defer.ts`],
+			"@gjuoun/safe-ui/markers": [`${root}../safe-ui/src/markers.ts`],
+			"@gjuoun/safe-ssr": [`${root}../safe-ssr/src/index.ts`],
+			"@gjuoun/safe-ssr/markers": [`${root}../safe-ssr/src/markers.ts`],
+			"@gjuoun/safe-ssr/hydrate": [`${root}../safe-ssr/src/hydrate.ts`],
+		},
+	},
+	include: files,
+};
+await writeFile(join(out, "tsconfig.json"), JSON.stringify(tsconfig, null, 2));
+
+const proc = Bun.spawnSync(["bunx", "tsc", "-p", join(out, "tsconfig.json")], {
+	stdout: "inherit",
+	stderr: "inherit",
+});
 if (proc.exitCode !== 0) {
 	console.log("doc-check FAILED");
 	process.exit(proc.exitCode ?? 1);

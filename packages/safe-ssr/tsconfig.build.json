@@ -1,0 +1,21 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"outDir": "dist/types",
+		"rootDir": "src",
+		"paths": {
+			"@gjuoun/safe-ts": ["../safe-ts/dist/index.d.ts"],
+			"@gjuoun/safe-ts/internal": ["../safe-ts/dist/internal.d.ts"],
+			"@gjuoun/safe-ui": ["../safe-ui/dist/types/index.d.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["../safe-ui/dist/types/jsx-runtime.d.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["../safe-ui/dist/types/jsx-runtime.d.ts"],
+			"@gjuoun/safe-ssr": ["./src/index.ts"],
+			"@gjuoun/safe-ssr/markers": ["./src/markers.ts"],
+			"@gjuoun/safe-ssr/hydrate": ["./src/hydrate.ts"]
+		}
+	},
+	"include": ["src"]
+}

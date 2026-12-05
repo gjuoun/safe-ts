@@ -1,6 +1,7 @@
 import { type Computed, Outcome, type Signal, signal } from "@gjuoun/safe-ts";
 import { Scope } from "@gjuoun/safe-ts/internal";
 import { currentScope, defer, popScope, pushScope } from "./defer.ts";
+import { currentHost } from "./host.ts";
 import { type ChildValue, insert, toNode } from "./insert.ts";
 
 export type ItemValue = Node | string | number | null | undefined | false;
@@ -127,9 +128,18 @@ export interface IndexProps<T> {
 }
 
 export function Index<T>(props: IndexProps<T>): Node {
-	const carrier = document.createDocumentFragment();
-	insert(carrier, indexArray(props.each, props.children, { fallback: props.fallback }));
-	return carrier;
+	const host = currentHost();
+	const thunk = (): DocumentFragment => {
+		const carrier = host.createFragment();
+		insert(
+			carrier,
+			indexArray(props.each, props.children, { fallback: props.fallback }),
+			undefined,
+			host,
+		);
+		return carrier;
+	};
+	return thunk as unknown as Node;
 }
 
 export interface ForProps<T> {
@@ -139,7 +149,16 @@ export interface ForProps<T> {
 }
 
 export function For<T>(props: ForProps<T>): Node {
-	const carrier = document.createDocumentFragment();
-	insert(carrier, mapArray(props.each, props.children, { fallback: props.fallback }));
-	return carrier;
+	const host = currentHost();
+	const thunk = (): DocumentFragment => {
+		const carrier = host.createFragment();
+		insert(
+			carrier,
+			mapArray(props.each, props.children, { fallback: props.fallback }),
+			undefined,
+			host,
+		);
+		return carrier;
+	};
+	return thunk as unknown as Node;
 }

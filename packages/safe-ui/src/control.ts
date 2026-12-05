@@ -1,6 +1,7 @@
 import { Outcome } from "@gjuoun/safe-ts";
 import { Scope } from "@gjuoun/safe-ts/internal";
 import { currentScope, defer, popScope, pushScope } from "./defer.ts";
+import { currentHost } from "./host.ts";
 import { type ChildValue, toNode } from "./insert.ts";
 
 export interface MatchOptions {
@@ -27,6 +28,7 @@ interface Branch {
 	readonly node: Node;
 	readonly scope: Scope;
 	readonly owner: MatchOptions;
+	readonly key: number;
 }
 
 function brancher(
@@ -34,6 +36,7 @@ function brancher(
 	fallback: (() => ChildValue) | undefined,
 ): () => ChildValue {
 	const owner = currentScope();
+	const host = currentHost();
 	let active: Branch | undefined;
 	let fallbackNode: Node | undefined;
 	const teardown = (): void => {
@@ -42,26 +45,41 @@ function brancher(
 		active = undefined;
 	};
 	defer(teardown);
+	const render = (key: number, node: () => Node): ChildValue => {
+		const open = host.createComment(`[b${String(key)}`);
+		const built = node();
+		const close = host.createComment("]");
+		return [open, built, close];
+	};
 	return () => {
-		for (const match of matches) {
+		for (const [index, match] of matches.entries()) {
 			if (!match.when()) continue;
-			if (active !== undefined && active.owner === match) return active.node;
-			teardown();
-			const scope = new Scope();
-			pushScope(scope, owner);
-			let node: Node;
-			try {
-				node = toNode(match.children());
-			} finally {
-				popScope();
+			if (active !== undefined && active.owner === match && active.key === index) {
+				return active.node;
 			}
-			active = { node, scope, owner: match };
-			return node;
+			teardown();
+			return render(index, () => {
+				const scope = new Scope();
+				pushScope(scope, owner);
+				let node: Node;
+				try {
+					node = toNode(match.children(), host);
+				} finally {
+					popScope();
+				}
+				active = { node, scope, owner: match, key: index };
+				return node;
+			});
 		}
 		teardown();
 		if (fallback === undefined) return null;
-		if (fallbackNode === undefined) fallbackNode = toNode(fallback());
-		return fallbackNode;
+		if (fallbackNode === undefined) {
+			return render(-1, () => {
+				fallbackNode = toNode(fallback(), host);
+				return fallbackNode;
+			});
+		}
+		return render(-1, () => fallbackNode ?? toNode(null, host));
 	};
 }
 

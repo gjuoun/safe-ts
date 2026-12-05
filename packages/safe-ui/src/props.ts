@@ -1,5 +1,5 @@
-import { watch } from "@gjuoun/safe-ts";
 import { defer } from "./defer.ts";
+import { currentHost, type Host } from "./host.ts";
 
 export function splitProps<P extends Record<string, unknown>>(
 	props: P,
@@ -20,54 +20,26 @@ export function splitProps<P extends Record<string, unknown>>(
 
 export type UseDirectiveArg<A = unknown> = [(el: Element, arg: () => A) => void, A];
 
-export function setProp(el: Element, key: string, value: unknown): void {
+export function setProp(el: Element, key: string, value: unknown, host?: Host): void {
+	const h = host ?? currentHost();
 	if (key.startsWith("use:")) {
-		if (Array.isArray(value)) {
-			const [fn, arg] = value as UseDirectiveArg;
-			fn(el, () => arg);
-			return;
-		}
-		(value as (el: Element, arg: () => unknown) => void)(el, () => value);
+		h.applyDirective(el, value);
 		return;
 	}
 	if (key === "ref") {
-		if (typeof value === "function") {
-			(value as (el: Element) => void)(el);
-			return;
-		}
-		(value as { current?: Element }).current = el;
+		h.applyRef(el, value);
 		return;
 	}
 	if (typeof value === "function") {
 		if (key.length > 2 && key.startsWith("on")) {
 			const type = key.slice(2).toLowerCase();
-			const listener = value as EventListener;
-			el.addEventListener(type, listener);
-			defer(() => el.removeEventListener(type, listener));
+			const unbind = h.bindListener(el, type, value as EventListener);
+			defer(unbind);
 			return;
 		}
-		const read = value as () => unknown;
-		const unsub = watch(
-			() => read(),
-			(next) => applyProp(el, key, next),
-		);
-		defer(unsub);
+		const unbind = h.bindProp(el, key, value as () => unknown);
+		defer(unbind);
 		return;
 	}
-	applyProp(el, key, value);
-}
-
-function applyProp(el: Element, key: string, value: unknown): void {
-	if (key === "class" || key === "className") {
-		if (value === null || value === undefined || value === false) el.removeAttribute("class");
-		else el.setAttribute("class", String(value));
-		return;
-	}
-	if (key in el) {
-		(el as unknown as Record<string, unknown>)[key] = value ?? null;
-		return;
-	}
-	if (value === null || value === undefined || value === false) el.removeAttribute(key);
-	else if (value === true) el.setAttribute(key, "");
-	else el.setAttribute(key, String(value));
+	h.setProp(el, key, value);
 }

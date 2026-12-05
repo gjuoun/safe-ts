@@ -5,7 +5,11 @@ if (target === undefined || !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(target)) {
 	process.exit(2);
 }
 
-const manifests = ["packages/safe-ts/package.json", "packages/safe-ui/package.json"];
+const manifests = [
+	"packages/safe-ts/package.json",
+	"packages/safe-ui/package.json",
+	"packages/safe-ssr/package.json",
+];
 
 for (const path of manifests) {
 	const pkg: {
@@ -14,9 +18,12 @@ for (const path of manifests) {
 		peerDependencies?: Record<string, string>;
 	} = await Bun.file(path).json();
 	pkg.version = target;
-	const peer = pkg.peerDependencies?.["@gjuoun/safe-ts"];
-	if (peer !== undefined)
-		pkg.peerDependencies = { ...pkg.peerDependencies, "@gjuoun/safe-ts": `^${target}` };
+	const peers = pkg.peerDependencies ?? {};
+	const nextPeers = { ...peers };
+	for (const name of ["@gjuoun/safe-ts", "@gjuoun/safe-ui"]) {
+		if (peers[name] !== undefined) nextPeers[name] = `^${target}`;
+	}
+	if (Object.keys(nextPeers).length > 0) pkg.peerDependencies = nextPeers;
 	await Bun.write(path, `${JSON.stringify(pkg, null, "\t")}\n`);
-	console.log(`${pkg.name} → ${target}${peer === undefined ? "" : ` (peer ^${target})`}`);
+	console.log(`${pkg.name} → ${target}`);
 }

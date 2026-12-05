@@ -17,6 +17,14 @@
 		"./jsx-dev-runtime": {
 			"types": "./dist/types/jsx-runtime.d.ts",
 			"import": "./dist/jsx-dev-runtime.js"
+		},
+		"./markers": {
+			"types": "./dist/types/markers.d.ts",
+			"import": "./dist/markers.js"
+		},
+		"./host": {
+			"types": "./dist/types/host.d.ts",
+			"import": "./dist/host.js"
 		}
 	},
 	"files": [
