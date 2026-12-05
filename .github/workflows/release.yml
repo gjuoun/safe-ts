@@ -118,27 +118,27 @@ jobs:
 
           if [ "$BUMP" = "none" ]; then
             echo "No bump requested — publishing $current as it stands"
-            echo "VERSION=$current" >> "$GITHUB_ENV"
-            exit 0
+          else
+            next=$(npx -y semver@7 "$current" -i "$BUMP")
+            bun run version "$next"
+            bun scripts/packaging-check.ts
+            current="$next"
           fi
+          echo "VERSION=$current" >> "$GITHUB_ENV"
 
-          next=$(npx -y semver@7 "$current" -i "$BUMP")
-          bun run version "$next"
-          bun scripts/packaging-check.ts
-
-          tag="v$next"
+          tag="v$current"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo "Tag $tag already exists — publishing without re-tagging" >&2
-            echo "VERSION=$next" >> "$GITHUB_ENV"
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add packages/safe-ts/package.json packages/safe-ui/package.json bun.lock
-          git commit -m "chore(release): $tag [skip ci]"
+          if ! git diff --quiet -- packages/safe-ts/package.json packages/safe-ui/package.json bun.lock; then
+            git add packages/safe-ts/package.json packages/safe-ui/package.json bun.lock
+            git commit -m "chore(release): $tag [skip ci]"
+          fi
           git tag -a "$tag" -m "$tag"
-          echo "VERSION=$next" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "TAG_CREATED=true" >> "$GITHUB_ENV"
 
