@@ -25,7 +25,8 @@ the exit code.
 ## No comments in source
 
 `.ts` files carry no comments — not `//`, not `/* */`, not `/** */`. Design
-intent lives in `ARCHITECTURE.md` (root) and `docs/en|zh/09-internals.md`.
+intent lives in `ARCHITECTURE.md` here and in `docs/en|zh/09-internals.md`; the DOM layer's
+semantics live in `packages/safe-ui/ARCHITECTURE.md`.
 `scripts/no-comments.ts` enforces this via the TypeScript scanner; strings and
 template literals cannot false-positive. Suppression comments (`@ts-expect-error`,
 `biome-ignore`) count as comments — rewrite the code instead.
