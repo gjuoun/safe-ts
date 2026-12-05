@@ -1,7 +1,17 @@
 import { type AllA, type AllE, type AllSettledA, all, allSettled } from "./all.ts";
 import { type Clock, Clocks } from "./clock.ts";
-import { delay, type ForEachOptions, forEach, type RaceOptions, race } from "./combinators.ts";
-import type { Arm } from "./errors.ts";
+import {
+	catchAllSafe,
+	delay,
+	type ForEachOptions,
+	flatMapSafe,
+	forEach,
+	mapSafe,
+	type RaceOptions,
+	race,
+	tapSafe,
+} from "./combinators.ts";
+
 import { isThenable, Outcome } from "./outcome.ts";
 import { CallScheduler, NEVER_ABORTED, type Scheduler } from "./scheduler.ts";
 import { Scope } from "./scope.ts";
@@ -19,6 +29,20 @@ export interface Ctx {
 }
 
 export { NEVER_ABORTED } from "./scheduler.ts";
+
+export const deriveCtx = (
+	ctx: Ctx,
+	scope?: Scope,
+	signal?: AbortSignal,
+	restoreSignal?: AbortSignal,
+	deferInterrupt?: boolean,
+): Ctx => ({
+	signal: signal === undefined ? ctx.signal : signal,
+	restoreSignal: restoreSignal === undefined ? ctx.restoreSignal : restoreSignal,
+	deferInterrupt: deferInterrupt === undefined ? ctx.deferInterrupt : deferInterrupt,
+	scope: scope === undefined ? ctx.scope : scope,
+	clock: ctx.clock,
+});
 
 export type SafeOp<S extends AnySafe = AnySafe> = (safe: S) => AnySafe;
 type AnySafe = Safe<any, any>;
@@ -67,6 +91,8 @@ class SafeBase<A, E> {
 				),
 			);
 		}
+		const hoistedReject = (error: unknown): Outcome<Awaited<A>, E> =>
+			rejectOutcome(error, mapErr) as Outcome<Awaited<A>, E>;
 		const call = new Safe<Awaited<A>, E>((ctx) => {
 			const scheduler = new CallScheduler(ctx.signal, ctx.clock, ctx.deferInterrupt === true);
 			let result: A | PromiseLike<A>;
@@ -79,9 +105,14 @@ class SafeBase<A, E> {
 			}
 			if (!isThenable(result)) return scheduler.finish(Outcome.succeed(result as Awaited<A>));
 
-			return scheduler.settlePending(result as PromiseLike<Awaited<A>>, (s) =>
-				fromSettled(s, mapErr),
-			);
+			const pending = result as PromiseLike<Awaited<A>>;
+			if (scheduler.idle && ctx.signal === NEVER_ABORTED) {
+				return new FastCall<Awaited<A>, E>(pending, hoistedReject) as unknown as Outcome<
+					Awaited<A>,
+					E
+				>;
+			}
+			return scheduler.settlePending(pending, (s) => fromSettled(s, mapErr));
 		});
 		call.sealed = true;
 		return call;
@@ -92,7 +123,7 @@ class SafeBase<A, E> {
 	static try(body: () => AnyGenerator): Safe<unknown, unknown> {
 		const sequence = new Safe((ctx) => {
 			const scope = new Scope();
-			const exit = drive(body(), { ...ctx, scope });
+			const exit = drive(body(), deriveCtx(ctx, scope));
 			return isThenable(exit) ? exit.then((e) => scope.close(e)) : scope.close(exit);
 		});
 
@@ -118,11 +149,7 @@ class SafeBase<A, E> {
 				outcome: Outcome<unknown, unknown>,
 			) => void | PromiseLike<void>;
 			return new Safe<A, E>((ctx) => {
-				const exit = exec(acquire, {
-					...ctx,
-					signal: NEVER_ABORTED,
-					restoreSignal: ctx.signal,
-				});
+				const exit = exec(acquire, deriveCtx(ctx, undefined, NEVER_ABORTED, ctx.signal));
 				const after = (out: Outcome<A, E>): Outcome<A, E> => {
 					if (out._tag !== "success") return out;
 					ctx.scope.add((scopeOutcome) => rel(out.value, scopeOutcome));
@@ -332,6 +359,22 @@ class SafeBase<A, E> {
 		return ops.reduce<AnySafe>((acc, op) => op(acc), this);
 	}
 
+	map<B>(f: (a: A) => B): Safe<B, E> {
+		return mapSafe(this, f);
+	}
+
+	flatMap<B, E2>(f: (a: A) => Safe<B, E2>): Safe<B, E | E2> {
+		return flatMapSafe(this, f);
+	}
+
+	tap(f: (a: A) => void): Safe<A, E> {
+		return tapSafe(this, f);
+	}
+
+	catchAll<E2>(f: (e: E) => Safe<A, E2>): Safe<A, E2> {
+		return catchAllSafe(this, f);
+	}
+
 	static all<const T extends readonly Safe<any, any>[]>(safes: T): Safe<AllA<T>, AllE<T>> {
 		return all(safes);
 	}
@@ -360,25 +403,6 @@ class SafeBase<A, E> {
 	): Safe<readonly B[], E> {
 		return forEach(items, f, options);
 	}
-}
-
-export function catchTag<const K extends string, B, E2 = never>(
-	code: K,
-	f: (payload: any) => Safe<B, E2>,
-) {
-	return <A, E>(safe: Safe<A, E>): Safe<A | B, Exclude<E, Arm<E, K>> | E2> =>
-		new Safe<A | B, Exclude<E, Arm<E, K>> | E2>((ctx) => {
-			const recover = (exit: Outcome<A, E>) => {
-				if (exit._tag === "fail" && hasTag(exit.error, code)) {
-					return exec(f(payloadOf(exit.error, code)), ctx);
-				}
-				return exit as Outcome<A | B, Exclude<E, Arm<E, K>> | E2>;
-			};
-			const exit = exec(safe, ctx);
-			return isThenable(exit)
-				? exit.then(recover)
-				: (recover(exit) as Outcome<A | B, Exclude<E, Arm<E, K>> | E2>);
-		});
 }
 
 export type SafeBaseStatics = typeof SafeBase;
@@ -463,21 +487,51 @@ const isGeneratorFunction = (fn: unknown): boolean => {
 	return tag === "[object GeneratorFunction]" || tag === "[object AsyncGeneratorFunction]";
 };
 
-export const hasTag = (e: unknown, code: string): boolean =>
-	typeof e === "object" && e !== null && code in e;
+export const sealedSafe = <A, E>(
+	body: (ctx: Ctx) => Outcome<A, E> | Promise<Outcome<A, E>>,
+): Safe<A, E> => {
+	const safe = new Safe(body);
+	safe.sealed = true;
+	return safe;
+};
 
-export const payloadOf = (e: unknown, code: string): unknown =>
-	typeof e === "object" && e !== null ? (e as Record<string, unknown>)[code] : undefined;
+class FastCall<A, E> {
+	constructor(
+		readonly pending: PromiseLike<A>,
+		readonly onReject: (error: unknown) => Outcome<A, E>,
+	) {}
+}
 
-export const exec = <A, E>(safe: Safe<A, E>, ctx: Ctx): Outcome<A, E> | Promise<Outcome<A, E>> => {
-	if (ctx.signal.aborted) return Outcome.interrupt();
-	let out: Outcome<A, E> | Promise<Outcome<A, E>>;
+const isFastCall = (value: unknown): value is FastCall<any, any> => value instanceof FastCall;
+
+const rejectOutcome = <E>(error: unknown, mapErr?: (thrown: unknown) => E): Outcome<never, E> => {
 	try {
-		out = safe.body(ctx);
+		return mapErr === undefined ? Outcome.die(error) : Outcome.fail(mapErr(error));
 	} catch (defect) {
 		return Outcome.die(defect);
 	}
+};
 
+type BodyResult<A, E> = Outcome<A, E> | Promise<Outcome<A, E>> | FastCall<A, E>;
+
+const runBody = <A, E>(safe: Safe<A, E>, ctx: Ctx): BodyResult<A, E> => {
+	if (ctx.signal.aborted) return Outcome.interrupt();
+	try {
+		return safe.body(ctx) as BodyResult<A, E>;
+	} catch (defect) {
+		return Outcome.die(defect);
+	}
+};
+
+const fastToOutcome = (fast: FastCall<any, any>): Promise<Outcome<any, any>> =>
+	Promise.resolve(fast.pending).then(
+		(value) => Outcome.succeed(value),
+		(error) => fast.onReject(error),
+	);
+
+export const exec = <A, E>(safe: Safe<A, E>, ctx: Ctx): Outcome<A, E> | Promise<Outcome<A, E>> => {
+	const out = runBody(safe, ctx);
+	if (isFastCall(out)) return fastToOutcome(out);
 	if (!isThenable(out)) return out;
 	return safe.sealed
 		? out
@@ -521,10 +575,30 @@ export const run = async <A, E>(
 	const exit = exec(safe, {
 		signal,
 		restoreSignal: signal,
+		deferInterrupt: undefined,
 		scope: root,
 		clock: options.clock ?? Clocks.real,
 	});
 	return isThenable(exit) ? exit.then((o) => root.close(o)) : Promise.resolve(root.close(exit));
+};
+
+export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Outcome<A, E> => {
+	const root = new Scope();
+	const signal = options.signal ?? NEVER_ABORTED;
+	const exit = exec(safe, {
+		signal,
+		restoreSignal: signal,
+		deferInterrupt: undefined,
+		scope: root,
+		clock: options.clock ?? Clocks.real,
+	});
+	if (isThenable(exit)) return asyncProgram();
+	const closed = root.close(exit);
+	return isThenable(closed) ? asyncProgram() : closed;
+};
+
+const asyncProgram = (): never => {
+	throw new TypeError("safe-ts: runSync got a program that went async; use Runtime.run");
 };
 
 export type Yieldable = Safe<any, any>;
@@ -538,8 +612,14 @@ export type AnyGenerator =
 export const drive = (
 	it: AnyGenerator,
 	ctx: Ctx,
+): Outcome<unknown, unknown> | Promise<Outcome<unknown, unknown>> => driveLoop(it, ctx, undefined);
+
+const driveLoop = (
+	it: AnyGenerator,
+	ctx: Ctx,
+	first: unknown,
 ): Outcome<unknown, unknown> | Promise<Outcome<unknown, unknown>> => {
-	let input: unknown;
+	let input = first;
 	for (;;) {
 		if (ctx.signal.aborted) return close(it, Outcome.interrupt());
 
@@ -547,6 +627,7 @@ export const drive = (
 		if (isThenable(step)) return driveFromStep(it, ctx, step);
 		if (step.done) return Outcome.succeed(step.value);
 		const resolved = resolveYield(step.value, ctx);
+		if (isFastCall(resolved)) return driveFromFast(it, ctx, resolved);
 		if (isThenable(resolved)) return driveFromYield(it, ctx, resolved);
 		if (resolved._tag !== "success") return close(it, resolved);
 		input = resolved.value;
@@ -566,6 +647,7 @@ const driveResolved = (
 		if (isThenable(step)) return driveFromStep(it, ctx, step);
 		if (step.done) return Outcome.succeed(step.value);
 		const next = resolveYield(step.value, ctx);
+		if (isFastCall(next)) return driveFromFast(it, ctx, next);
 		if (isThenable(next)) return driveFromYield(it, ctx, next);
 		resolved = next;
 	}
@@ -580,12 +662,23 @@ const driveFromStep = (
 		(step) => {
 			if (step.done) return Outcome.succeed(step.value);
 			const resolved = resolveYield(step.value, ctx);
+			if (isFastCall(resolved)) return driveFromFast(it, ctx, resolved);
 			return isThenable(resolved)
 				? driveFromYield(it, ctx, resolved)
 				: driveResolved(it, ctx, resolved);
 		},
 
 		(defect) => Outcome.die(defect),
+	);
+
+const driveFromFast = (
+	it: AnyGenerator,
+	ctx: Ctx,
+	fast: FastCall<any, any>,
+): Promise<Outcome<unknown, unknown>> =>
+	Promise.resolve(fast.pending).then(
+		(value) => driveLoop(it, ctx, value),
+		(error) => driveResolved(it, ctx, fast.onReject(error)),
 	);
 
 const driveFromYield = (
@@ -640,10 +733,7 @@ const closedOutcome = (
 ): Outcome<unknown, unknown> =>
 	defect !== undefined && outcome._tag === "success" ? Outcome.die(defect.value) : outcome;
 
-const resolveYield = (
-	y: unknown,
-	ctx: Ctx,
-): Outcome<unknown, unknown> | Promise<Outcome<unknown, unknown>> => {
-	if (y instanceof Safe) return exec(y, ctx);
+const resolveYield = (y: unknown, ctx: Ctx): BodyResult<unknown, unknown> => {
+	if (y instanceof Safe) return runBody(y, ctx);
 	return Outcome.die(new TypeError("safe-ts: Safe.try yielded a value that is not yieldable"));
 };

@@ -1,7 +1,6 @@
 import pkg from "../package.json" with { type: "json" };
-import { ops } from "./combinators.ts";
+import { catchTag, ops } from "./combinators.ts";
 import { defineErrors, renderError } from "./errors.ts";
-import { catchTag } from "./safe.ts";
 
 export const VERSION: string = pkg.version;
 

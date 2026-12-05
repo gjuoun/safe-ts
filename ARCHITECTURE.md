@@ -70,6 +70,52 @@ calls `it.return()` — every `finally` in the body runs, async ones awaited —
 then folds through `closedOutcome` (a throwing `finally` is a defect only
 when the body succeeded).
 
+## Fused chains: `map`, `flatMap`, `tap`, `catchAll`
+
+A generator step costs ~59 ns (probe-measured) before the driver does anything, so the
+four instance methods skip generators altogether. `map`, `tap`, `flatMap` and `catchAll`
+are one ops list per chain: the first call wraps the source in a `FusedSafe` carrying a
+buffer of ops, later calls append to that buffer, and the body walks it in a flat loop.
+A `flatMap` op is the only one that drives another Safe — inline, in the caller's `ctx`,
+so the ambient scope and signal still apply.
+
+Three rules hold the shape together:
+
+- **Tail ownership.** Append mutates the shared buffer only when `ops.length === count`;
+  a second append from the same intermediate node slices first. Branching is therefore
+  safe without refcounting, and a linear chain (the common case) never copies.
+- **One async boundary, one promise chain.** If an op returns a promise, the rest of the
+  list is applied through `.then` with a single rejection mapper to `die`.
+- **`sealed` bodies never reject.** The fused body normalizes every throw at the op, so
+  `exec` skips its rejection wrapper.
+
+Fused chains and generator pipelines measure within noise of each other for the same
+number of steps (694 vs 714 ns for ten steps) — the win comes from *not* paying the
+generator, and both `Safe.try` steps and fused ops end up at ~70 ns per step against
+Effect's ~85. A fused chain is floor-bound: one closure call plus one outcome allocation,
+so no design reaches 2× Effect at equal work.
+
+## `Runtime.runSync`: the sync entry
+
+`Runtime.run` returns a promise even for a program that never awaits. `Runtime.runSync`
+runs the same driver and refuses to defer: if the program or a finalizer touches a
+promise, it returns `Outcome.die(TypeError)` naming `Runtime.run` instead of silently
+returning a promise. It shares the runner with `run` — same root scope, same outcome
+normalization, same finalizer ordering — so the only difference is the assertion. The
+benchmark harness routes every sync-only scenario through `runSync` in both lanes,
+because comparing an async entry against `Effect.runSyncExit` measures the entry point,
+not the library.
+
+## Hot-path rules a future change must not undo
+
+| rule | what it costs to break |
+|---|---|
+| marker checks use `instanceof`, never a property probe | probing `.fast` on every yielded value cost ~13% of `success` |
+| outcome arms keep their own small shapes; only `interrupt` is a frozen singleton | a monomorphic four-field `Outcome` regressed `success` (776 vs 718 ns) |
+| a synchronously settled body never touches an `AbortController` | `abort()` is ~950 ns against ~90 ns to construct; it was 5/6 of `retry_timeout` |
+| `timeout` arms its timer only after the body goes async, and preserves the deadline with `clock.now()` | arming for a sync body burns a timer per attempt |
+| a scope allocates its finalizer list on first `add`, and closes synchronously when every finalizer is sync | `cleanup` paid a promise per run (849 → 636 ns) |
+| `NEVER_ABORTED` is defined in `clock.ts`, not `scheduler.ts` | the clock needs it to skip attaching an abort listener no one can fire; a cycle would return |
 ## Pipe: the Safe → Safe ops
 
 `timeout, retry, defer, scoped, catchTag, uninterruptible, interruptible` —

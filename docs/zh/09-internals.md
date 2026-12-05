@@ -59,6 +59,62 @@ run 也会把 finalizer 记下来。
 `Pipe.defer(fn)` 是同一个想法绑在单个 Safe 上 —— 不需要 scope，那个 Safe 一出结果
 就触发。
 
+## 融合方法：`map`、`flatMap`、`tap`、`catchAll`
+
+`Safe.try` 每步进一个 `yield*` 大约要花 59 ns —— 这笔开销来自生成器机器，而不是 driver。
+四个实例方法完全绕开生成器：每次调用往同一条链的一个 op 列表追加，driver 用平坦循环遍历
+它，于是十步流水线只分配一个缓冲区，而不是十个嵌套 Safe。
+
+```ts
+import { Safe } from "@gjuoun/safe-ts";
+
+const lookup = (id: number) => Safe.call(() => ({ id, name: "demo" }));
+
+const program = Safe.call(() => 7)
+  .map((n) => n + 1)
+  .flatMap((n) => lookup(n))
+  .tap((user) => String(user.name))
+  .catchAll(() => Safe.call(() => ({ id: 0, name: "fallback" })));
+```
+
+让这张列表保持安全的规则，后续改动不能再破坏：
+
+- **`flatMap` 与 `catchAll` 在当前 `ctx` 里就地驱动**返回的 Safe —— 同一个 scope、同一个
+  signal。因此在 `flatMap` 体内注册的 `Safe.defer` 随外层运行释放，不会更晚。
+- **链尾只归一条链所有。** 只有在 `ops.length === count` 时才就地追加；从同一个中间节点第二次
+  追加会先复制，于是分叉（`a.map(f)` 与 `a.map(g)`）不会污染任何一侧。
+- **遇到异步 op 时整条走法切换为 promise 链**，其余 op 仍按顺序应用；拒绝变成 `die`，与其他
+  边界一致。
+- **`map` 或 `tap` 里的抛错是 `die`**，与没有 `mapErr` 的 `Safe.call` 抛错完全一致。
+
+## `Runtime.runSync`：同步入口
+
+`Runtime.run` 返回 promise；`Runtime.runSync` 拒绝返回。只要程序或 finalizer 触到 promise，
+它就返回一个携带 `TypeError`、点名 `Runtime.run` 的 `die`，而不是把异步性藏起来。
+
+```ts
+import { Runtime, Safe } from "@gjuoun/safe-ts";
+
+const sync = Runtime.runSync(
+  Safe.try(function* () {
+    return (yield* Safe.ok(2)) * 3;
+  }),
+);
+```
+
+两个入口共用同一套 runner —— 同一个 scope、同一份 `Outcome` 归一化、同样的 finalizer 顺序；
+同步入口只是断言没有任何东西被推迟。
+
+## 热路径不能重新学到的教训
+
+- **`sealed`** 标记「body 的 promise 已经把拒绝映射成 `Outcome`」，`exec` 因此省掉一个
+  `.then`。把内部组合子取消 sealed，每次调用就多一次分配。
+- **标记判断走 `instanceof`，不要探测属性。** 在每个 yielded 值上探测 `.fast` 字段曾是一次
+  多态读取，值 `success` 车道约 13%。
+- **outcome 的臂要小。** 单态四字段 `Outcome` 让同一条车道回退；四个臂各保持自己的形状，
+  只有 `interrupt` 是冻结单例。
+- **同步落地的 body 不能碰 `AbortController`。** `abort()` 约 950 ns，而构造一个约 90 ns，
+  所以 `timeout` 对这类 body 直接返回，既不上定时器也不 abort。
 ## `Outcome`：四臂，一种分类
 
 `success | fail | die | interrupt` —— 工作所有可能的结束方式，扁平、不嵌套。

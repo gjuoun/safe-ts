@@ -1,7 +1,7 @@
-import { type Clock, Clocks } from "./clock.ts";
+import { type Clock, Clocks, NEVER_ABORTED } from "./clock.ts";
 import { Outcome } from "./outcome.ts";
 
-export const NEVER_ABORTED: AbortSignal = new AbortController().signal;
+export { NEVER_ABORTED };
 
 interface Cancelled {
 	readonly failed: boolean;
@@ -64,6 +64,10 @@ export class CallScheduler implements Scheduler {
 		return this.#clock.now();
 	}
 
+	get idle(): boolean {
+		return !this.#listening && this.#callbacks === undefined;
+	}
+
 	sleep(ms: number): Promise<void> {
 		if (this.#clock !== Clocks.real) return this.#clock.sleep(ms, this.signal);
 		return new Promise((resolve, reject) => {
@@ -88,7 +92,8 @@ export class CallScheduler implements Scheduler {
 		map: (outcome: Outcome<A, unknown>) => B,
 	): Promise<B> {
 		if (this.signal !== NEVER_ABORTED) return this.#settleAsync(pending, map);
-		return Promise.resolve(pending).then(
+		const settled = pending instanceof Promise ? pending : Promise.resolve(pending);
+		return settled.then(
 			(value) => this.#settleWith(map, Outcome.succeed(value)),
 			(error) => this.#settleWith(map, Outcome.fail(error)),
 		);

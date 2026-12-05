@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Outcome } from "../src/outcome.ts";
 import { run, Safe } from "../src/safe.ts";
+import { Scope } from "../src/scope.ts";
 
 const resource = (name: string, log: string[]) =>
 	Safe.defer(
@@ -118,4 +119,40 @@ describe("scoped", () => {
 		expect(await run(s, { signal: ac.signal })).toEqual(Outcome.interrupt());
 		expect(log).toEqual(["released conn"]);
 	});
+});
+
+test("a scope with only sync finalizers closes without a promise", () => {
+	const scope = new Scope();
+	const order: string[] = [];
+	scope.add(() => {
+		order.push("first");
+	});
+	scope.add(() => {
+		order.push("second");
+	});
+	const closed = scope.close(Outcome.succeed(1));
+	expect(closed).toEqual(Outcome.succeed(1));
+	expect(order).toEqual(["second", "first"]);
+});
+
+test("a scope that registered nothing closes as a no-op", () => {
+	const scope = new Scope();
+	expect(scope.close(Outcome.succeed(2))).toEqual(Outcome.succeed(2));
+	expect(scope.closed).toBe(true);
+	expect(() => scope.add(() => {})).toThrow();
+});
+
+test("one async finalizer switches the rest of the close to awaited order", async () => {
+	const scope = new Scope();
+	const order: string[] = [];
+	scope.add(() => {
+		order.push("sync");
+	});
+	scope.add(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 1));
+		order.push("async");
+	});
+	const closed = scope.close(Outcome.succeed(3));
+	expect(await closed).toEqual(Outcome.succeed(3));
+	expect(order).toEqual(["async", "sync"]);
 });

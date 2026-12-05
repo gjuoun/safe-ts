@@ -64,6 +64,70 @@ still records the finalizer.
 `Pipe.defer(fn)` is the same idea bound to one Safe — it needs no scope and
 fires the moment that Safe settles.
 
+## Fused methods: `map`, `flatMap`, `tap`, `catchAll`
+
+`Safe.try` costs roughly 59 ns for every `yield*` it steps through — the generator
+machinery, not the driver, is what a sequencing chain pays. The four instance
+methods skip the generator entirely: each call appends one op to a single list per
+chain, and the driver walks that list in a flat loop, so a ten-step pipeline
+allocates one buffer instead of ten nested Safes.
+
+```ts
+import { Safe } from "@gjuoun/safe-ts";
+
+const lookup = (id: number) => Safe.call(() => ({ id, name: "demo" }));
+
+const program = Safe.call(() => 7)
+  .map((n) => n + 1)
+  .flatMap((n) => lookup(n))
+  .tap((user) => String(user.name))
+  .catchAll(() => Safe.call(() => ({ id: 0, name: "fallback" })));
+```
+
+The rules that make the list safe, and that a later change must not undo:
+
+- **`flatMap` and `catchAll` drive their Safe inline** in the current `ctx` — the same
+  scope, the same signal. A `Safe.defer` registered inside a `flatMap` body therefore
+  releases with the surrounding run, not later.
+- **The tail is owned by one chain.** Appending writes into the shared buffer only
+  while `ops.length === count`; a second append from the same intermediate node copies
+  first, so branching (`a.map(f)` and `a.map(g)`) never corrupts either side.
+- **An async op switches the walk to a promise chain** that still applies the remaining
+  ops in order; a rejection becomes `die`, as at every other boundary.
+- **A throw in `map` or `tap` is a `die`**, exactly like a throw in `Safe.call` without
+  a `mapErr`.
+
+## `Runtime.runSync`: the sync entry
+
+`Runtime.run` returns a promise. `Runtime.runSync` refuses to: if the program reaches a
+promise, or a finalizer does, it returns a `die` carrying a `TypeError` that names
+`Runtime.run`, rather than hiding the asynchrony.
+
+```ts
+import { Runtime, Safe } from "@gjuoun/safe-ts";
+
+const sync = Runtime.runSync(
+  Safe.try(function* () {
+    return (yield* Safe.ok(2)) * 3;
+  }),
+);
+```
+
+Both entries share one runner — the same scope, the same `Outcome` normalization, the
+same finalizer ordering; the sync entry only asserts that nothing deferred.
+
+## What the hot path must not re-learn
+
+- **`sealed`** marks a body whose promise already maps rejections to `Outcome`, so
+  `exec` skips a `.then` for it. Unsealing an internal combinator costs one allocation
+  per call.
+- **Marker checks go through `instanceof`, never a property probe.** Probing a `.fast`
+  field on every yielded value was a polymorphic load worth ~13% of the `success` lane.
+- **Outcome arms stay small.** A monomorphic four-field `Outcome` regressed the same
+  lane; the four arms keep their own shapes and only `interrupt` is a frozen singleton.
+- **A synchronously settled body must not touch an `AbortController`.** `abort()` costs
+  ~950 ns against ~90 ns to construct one, so `timeout` returns such a body without
+  arming a timer or aborting.
 ## `Outcome`: four arms, one classification
 
 `success | fail | die | interrupt` — every way work can end, flat, no nesting.

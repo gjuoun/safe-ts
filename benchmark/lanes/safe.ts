@@ -1,4 +1,4 @@
-import { Errors, Pipe, Runtime, Safe } from "../../src/index.ts";
+import { Errors, Outcome, Pipe, Runtime, Safe } from "../../src/index.ts";
 
 const e = Errors.define({
 	bad_json: () => ({ message: "bad json" }),
@@ -19,6 +19,14 @@ const parse = (s: string) =>
 	);
 const lookup = (id: string) => (id in STORE ? Safe.ok(STORE[id]) : Safe.err(e.not_found(id)));
 const step = (n: number) => Safe.call(() => n);
+
+const fusedChain = (steps: number) => {
+	let acc: Safe<number, never> = step(0);
+	for (let i = 0; i < steps; i++) {
+		acc = i % 2 === 0 ? acc.map((n) => n + 1) : acc.flatMap((n) => step(n + 1));
+	}
+	return acc.map((n) => String(n));
+};
 const boom = () =>
 	Safe.call(
 		() => {
@@ -28,23 +36,15 @@ const boom = () =>
 	);
 const asyncLookup = () =>
 	Safe.call(
-		async () => {
-			const v = await Promise.resolve(STORE.u1);
-			if (v === undefined) throw new Error("missing");
-			return v;
-		},
+		() => Promise.resolve(STORE.u1),
 		() => e.boom(),
 	);
 let flakyN = 0;
 const flaky = () =>
-	Safe.call(
-		() => {
-			flakyN += 1;
-			if (flakyN % 3 !== 0) throw new Error("not yet");
-			return "ok";
-		},
-		() => e.boom(),
-	);
+	new Safe(() => {
+		flakyN += 1;
+		return flakyN % 3 === 0 ? Outcome.succeed("ok") : Outcome.fail(e.boom());
+	});
 
 export const build = {
 	success: () =>
@@ -84,6 +84,8 @@ export const build = {
 			for (let i = 0; i < 20; i++) sum += yield* step(1);
 			return String(sum);
 		}),
+	fusedChain10: () => fusedChain(10),
+	fusedChain20: () => fusedChain(20),
 	thrown: () =>
 		Safe.try(function* () {
 			return yield* boom();
@@ -93,6 +95,12 @@ export const build = {
 			const o = yield* parse('{"name":"demo"}');
 			const n = yield* asyncLookup();
 			return `${n}:${String(o.name)}`;
+		}),
+	asyncStep5: () =>
+		Safe.try(function* () {
+			let last = "";
+			for (let i = 0; i < 5; i++) last = yield* asyncLookup();
+			return last;
 		}),
 	concurrency: () =>
 		Safe.try(function* () {
@@ -129,5 +137,6 @@ export const build = {
 export type Name = keyof typeof build;
 export const names = Object.keys(build).filter((key): key is Name => key in build);
 export const run = (n: Name) => Runtime.run(build[n]());
+export const runSync = (n: Name) => Runtime.runSync(build[n]());
 export const show = (o: { _tag: string; value?: unknown }) =>
 	o._tag === "success" ? `ok:${String(o.value)}` : "fail";

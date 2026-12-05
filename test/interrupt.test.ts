@@ -199,3 +199,8 @@ describe("uninterruptible / interruptible", () => {
 		expect(exit).toEqual(Outcome.interrupt());
 	});
 });
+
+test("Outcome.interrupt is one frozen singleton", () => {
+	expect(Outcome.interrupt()).toBe(Outcome.interrupt());
+	expect(Object.isFrozen(Outcome.interrupt())).toBe(true);
+});

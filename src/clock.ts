@@ -1,3 +1,5 @@
+export const NEVER_ABORTED: AbortSignal = new AbortController().signal;
+
 export interface Clock {
 	now(): number;
 
@@ -27,7 +29,7 @@ export const Clocks = {
 					signal.removeEventListener("abort", onAbort);
 					resolve();
 				}, ms);
-				signal.addEventListener("abort", onAbort, { once: true });
+				if (signal !== NEVER_ABORTED) signal.addEventListener("abort", onAbort, { once: true });
 			}),
 	} satisfies Clock,
 

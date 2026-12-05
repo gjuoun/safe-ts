@@ -1,7 +1,8 @@
 import { type AllA, type AllE, all } from "./all.ts";
+import type { Arm } from "./errors.ts";
 import { isThenable, Outcome } from "./outcome.ts";
 import { Policy } from "./policy.ts";
-import { type Ctx, exec, NEVER_ABORTED, Safe } from "./safe.ts";
+import { type Ctx, deriveCtx, exec, NEVER_ABORTED, Safe, sealedSafe } from "./safe.ts";
 import { Scope } from "./scope.ts";
 
 type AnySafe = Safe<any, any>;
@@ -9,7 +10,7 @@ type AnySafe = Safe<any, any>;
 export const TIMEOUT = Symbol("safe-ts.timeout");
 
 export const delay = (ms: number): Safe<void, never> =>
-	new Safe<void, never>((ctx) => {
+	sealedSafe<void, never>((ctx) => {
 		if (ctx.signal.aborted) return Outcome.interrupt();
 		if (ms <= 0) return Outcome.succeed(undefined);
 		return ctx.clock.sleep(ms, ctx.signal).then(
@@ -26,18 +27,18 @@ export const race = <const T extends readonly AnySafe[]>(
 	safes: T,
 	options: RaceOptions = {},
 ): Safe<AllA<T>[number], AllE<T>> =>
-	new Safe<AllA<T>[number], AllE<T>>((ctx) => {
+	sealedSafe<AllA<T>[number], AllE<T>>((ctx) => {
 		if (safes.length === 0) {
 			return Outcome.die(new Error("safe-ts: Safe.race needs at least one Safe"));
 		}
 		const local = new AbortController();
-		const child: Ctx = {
-			...ctx,
-			signal:
-				ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
-
-			deferInterrupt: options.awaitLosers === true,
-		};
+		const child = deriveCtx(
+			ctx,
+			undefined,
+			ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
+			undefined,
+			options.awaitLosers === true,
+		);
 		const pending: Promise<Outcome<unknown, unknown>>[] = [];
 		for (const safe of safes) {
 			const out = exec(safe as AnySafe, child);
@@ -74,7 +75,7 @@ export const race = <const T extends readonly AnySafe[]>(
 const defer =
 	(cleanup: (exit: Outcome<unknown, unknown>) => void | PromiseLike<void>) =>
 	<A, E>(safe: Safe<A, E>): Safe<A, E> =>
-		new Safe<A, E>((ctx) => {
+		sealedSafe<A, E>((ctx) => {
 			const settled = (outcome: Outcome<A, E>, defect?: { readonly value: unknown }) =>
 				defect !== undefined && outcome._tag === "success" ? Outcome.die(defect.value) : outcome;
 			const runCleanup = (outcome: Outcome<A, E>): Outcome<A, E> | Promise<Outcome<A, E>> => {
@@ -99,16 +100,16 @@ function timeout(ms: number): <A, E>(safe: Safe<A, E>) => Safe<A, E>;
 function timeout<E2>(ms: number, onTimeout: () => E2): <A, E>(safe: Safe<A, E>) => Safe<A, E | E2>;
 function timeout(ms: number, onTimeout?: () => unknown) {
 	return <A, E>(safe: Safe<A, E>): Safe<A, E> =>
-		new Safe<A, E>((ctx) => {
+		sealedSafe<A, E>((ctx) => {
+			const started = ctx.clock.now();
 			const controller = new AbortController();
-			const ticking = ctx.clock.sleep(ms, controller.signal).then(
-				() => controller.abort(TIMEOUT),
-				() => {},
+			const child = deriveCtx(
+				ctx,
+				undefined,
+				ctx.signal === NEVER_ABORTED
+					? controller.signal
+					: AbortSignal.any([ctx.signal, controller.signal]),
 			);
-			const child: Ctx = {
-				...ctx,
-				signal: AbortSignal.any([ctx.signal, controller.signal]),
-			};
 			const finish = (out: Outcome<A, E>): Outcome<A, E> => {
 				if (!controller.signal.aborted) controller.abort();
 				const timedOut = controller.signal.aborted && controller.signal.reason === TIMEOUT;
@@ -116,9 +117,14 @@ function timeout(ms: number, onTimeout?: () => unknown) {
 					? (Outcome.fail(onTimeout()) as Outcome<A, E>)
 					: out;
 			};
-			void ticking;
 			const exit = exec(safe, child);
-			return isThenable(exit) ? exit.then(finish) : finish(exit);
+			if (!isThenable(exit)) return exit;
+			const left = ms - (ctx.clock.now() - started);
+			void ctx.clock.sleep(left > 0 ? left : 0, controller.signal).then(
+				() => controller.abort(TIMEOUT),
+				() => {},
+			);
+			return exit.then(finish);
 		}) as Safe<A, E>;
 }
 
@@ -128,16 +134,18 @@ export interface RetryOptions {
 	readonly delayMs?: number;
 }
 
+const retryPolicy = <Err>(options: RetryOptions | Policy<Err>): Policy<any> =>
+	typeof options === "function"
+		? (options as Policy<any>)
+		: Policy.pipe(Policy.spaced(options.delayMs ?? 0), [
+				Policy.while((s) => s.attempt < Math.max(1, options.attempts)),
+			]);
+
 const retry =
 	<Err = any>(options: RetryOptions | Policy<Err>) =>
 	<A, E>(safe: Safe<A, E>): Safe<A, E> =>
-		new Safe<A, E>((ctx) => {
-			const policy: Policy<any> =
-				typeof options === "function"
-					? (options as Policy<any>)
-					: Policy.pipe(Policy.spaced(options.delayMs ?? 0), [
-							Policy.while((s) => s.attempt < Math.max(1, options.attempts)),
-						]);
+		sealedSafe<A, E>((ctx) => {
+			const policy = retryPolicy(options);
 			const started = ctx.clock.now();
 
 			const afterFail = (
@@ -160,7 +168,7 @@ const retry =
 
 			const once = (attempt: number): Outcome<A, E> | Promise<Outcome<A, E>> => {
 				const scope = new Scope();
-				const exit = exec(safe, { ...ctx, scope });
+				const exit = exec(safe, deriveCtx(ctx, scope));
 				const after = (outcome: Outcome<A, E>): Outcome<A, E> | Promise<Outcome<A, E>> => {
 					const closed = scope.close(outcome);
 					return isThenable(closed)
@@ -182,7 +190,7 @@ export const forEach = <A, B, E>(
 	f: (item: A, index: number) => Safe<B, E>,
 	options: ForEachOptions = {},
 ): Safe<readonly B[], E> =>
-	new Safe<readonly B[], E>((ctx) => {
+	sealedSafe<readonly B[], E>((ctx) => {
 		const limit = Math.max(1, options.concurrency ?? items.length);
 		if (limit >= items.length) {
 			const joined = all(items.map((item, i) => f(item, i)) as readonly Safe<B, E>[]) as Safe<
@@ -192,11 +200,11 @@ export const forEach = <A, B, E>(
 			return exec(joined, ctx);
 		}
 		const local = new AbortController();
-		const child: Ctx = {
-			...ctx,
-			signal:
-				ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
-		};
+		const child = deriveCtx(
+			ctx,
+			undefined,
+			ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
+		);
 		const results: B[] = new Array(items.length);
 		let next = 0;
 		let first: Outcome<never, E> | undefined;
@@ -233,25 +241,177 @@ export const forEach = <A, B, E>(
 	});
 
 const scoped = <A, E>(safe: Safe<A, E>): Safe<A, E> =>
-	new Safe<A, E>((ctx) => {
+	sealedSafe<A, E>((ctx) => {
 		const scope = new Scope();
-		const exit = exec(safe, { ...ctx, scope });
+		const exit = exec(safe, deriveCtx(ctx, scope));
 		return isThenable(exit) ? exit.then((e) => scope.close(e)) : scope.close(exit);
 	});
 
 const uninterruptible = <A, E>(safe: Safe<A, E>): Safe<A, E> =>
-	new Safe<A, E>((ctx) => {
-		const exit = exec(safe, { ...ctx, signal: NEVER_ABORTED, restoreSignal: ctx.signal });
+	sealedSafe<A, E>((ctx) => {
+		const exit = exec(safe, deriveCtx(ctx, undefined, NEVER_ABORTED, ctx.signal));
 		const recheck = (out: Outcome<A, E>): Outcome<A, E> =>
 			out._tag === "die" ? out : ctx.signal.aborted ? Outcome.interrupt() : out;
 		return isThenable(exit) ? exit.then(recheck) : recheck(exit);
 	});
 
 const interruptible = <A, E>(safe: Safe<A, E>): Safe<A, E> =>
-	new Safe<A, E>((ctx) => {
+	sealedSafe<A, E>((ctx) => {
 		if (ctx.signal !== NEVER_ABORTED) return exec(safe, ctx);
-		return exec(safe, { ...ctx, signal: ctx.restoreSignal });
+		return exec(safe, deriveCtx(ctx, undefined, ctx.restoreSignal));
 	});
+
+export const hasTag = (e: unknown, code: string): boolean =>
+	typeof e === "object" && e !== null && code in e;
+
+export const payloadOf = (e: unknown, code: string): unknown =>
+	typeof e === "object" && e !== null ? (e as Record<string, unknown>)[code] : undefined;
+
+export function catchTag<const K extends string, B, E2 = never>(
+	code: K,
+	f: (payload: any) => Safe<B, E2>,
+) {
+	return <A, E>(safe: Safe<A, E>): Safe<A | B, Exclude<E, Arm<E, K>> | E2> =>
+		sealedSafe<A | B, Exclude<E, Arm<E, K>> | E2>((ctx) => {
+			const recover = (exit: Outcome<A, E>): Outcome<A | B, Exclude<E, Arm<E, K>> | E2> =>
+				exit._tag === "fail" && hasTag(exit.error, code)
+					? (exec(f(payloadOf(exit.error, code)), ctx) as Outcome<
+							A | B,
+							Exclude<E, Arm<E, K>> | E2
+						>)
+					: (exit as Outcome<A | B, Exclude<E, Arm<E, K>> | E2>);
+			const exit = exec(safe, ctx);
+			return isThenable(exit) ? exit.then(recover, (defect) => Outcome.die(defect)) : recover(exit);
+		});
+}
+
+type FusedOp = (
+	outcome: Outcome<any, any>,
+	ctx: Ctx,
+) => Outcome<any, any> | Promise<Outcome<any, any>>;
+
+const chainOps = (
+	pending: PromiseLike<Outcome<any, any>>,
+	ops: FusedOp[],
+	from: number,
+	count: number,
+	ctx: Ctx,
+): Promise<Outcome<any, any>> => {
+	let acc: Promise<Outcome<any, any>> = Promise.resolve(pending);
+	for (let i = from; i < count; i++) {
+		const op = ops[i] as FusedOp;
+		acc = acc.then(
+			(o) => op(o, ctx),
+			(defect) => Outcome.die(defect),
+		);
+	}
+	return acc;
+};
+
+const driveFused = (
+	source: Safe<any, any>,
+	ops: FusedOp[],
+	count: number,
+	ctx: Ctx,
+): Outcome<any, any> | Promise<Outcome<any, any>> => {
+	let out = exec(source, ctx);
+	for (let i = 0; i < count; i++) {
+		if (isThenable(out)) return chainOps(out, ops, i, count, ctx);
+		out = (ops[i] as FusedOp)(out, ctx);
+	}
+	return out;
+};
+
+class FusedSafe extends Safe<any, any> {
+	constructor(
+		readonly source: Safe<any, any>,
+		readonly ops: FusedOp[],
+		readonly count: number,
+	) {
+		super((ctx) => driveFused(source, ops, count, ctx));
+		this.sealed = true;
+	}
+}
+
+const appendOp = <A, E>(safe: Safe<any, any>, op: FusedOp): Safe<A, E> => {
+	if (safe instanceof FusedSafe) {
+		if (safe.ops.length === safe.count) {
+			safe.ops.push(op);
+		} else {
+			const ops = safe.ops.slice(0, safe.count);
+			ops.push(op);
+			return appendFresh<A, E>(safe.source, ops);
+		}
+		return appendFresh<A, E>(safe.source, safe.ops);
+	}
+	return appendFresh<A, E>(safe, [op]);
+};
+
+const appendFresh = <A, E>(source: Safe<any, any>, ops: FusedOp[]): Safe<A, E> =>
+	new FusedSafe(source, ops, ops.length) as unknown as Safe<A, E>;
+
+const mapOp =
+	(f: (a: any) => any): FusedOp =>
+	(outcome) => {
+		if (outcome._tag !== "success") return outcome;
+		try {
+			return Outcome.succeed(f(outcome.value));
+		} catch (defect) {
+			return Outcome.die(defect);
+		}
+	};
+
+const tapOp =
+	(f: (a: any) => void): FusedOp =>
+	(outcome) => {
+		if (outcome._tag !== "success") return outcome;
+		try {
+			f(outcome.value);
+			return outcome;
+		} catch (defect) {
+			return Outcome.die(defect);
+		}
+	};
+
+const flatMapOp =
+	(f: (a: any) => Safe<any, any>): FusedOp =>
+	(outcome, ctx) => {
+		if (outcome._tag !== "success") return outcome;
+		let next: Safe<any, any>;
+		try {
+			next = f(outcome.value);
+		} catch (defect) {
+			return Outcome.die(defect);
+		}
+		return exec(next, ctx);
+	};
+
+const catchAllOp =
+	(f: (e: any) => Safe<any, any>): FusedOp =>
+	(outcome, ctx) => {
+		if (outcome._tag !== "fail") return outcome;
+		let next: Safe<any, any>;
+		try {
+			next = f(outcome.error);
+		} catch (defect) {
+			return Outcome.die(defect);
+		}
+		return exec(next, ctx);
+	};
+
+export const mapSafe = <A, E, B>(safe: Safe<A, E>, f: (a: A) => B): Safe<B, E> =>
+	appendOp<B, E>(safe, mapOp(f));
+
+export const tapSafe = <A, E>(safe: Safe<A, E>, f: (a: A) => void): Safe<A, E> =>
+	appendOp<A, E>(safe, tapOp(f));
+
+export const flatMapSafe = <A, E, B, E2>(
+	safe: Safe<A, E>,
+	f: (a: A) => Safe<B, E2>,
+): Safe<B, E | E2> => appendOp<B, E | E2>(safe, flatMapOp(f));
+
+export const catchAllSafe = <A, E, E2>(safe: Safe<A, E>, f: (e: E) => Safe<A, E2>): Safe<A, E2> =>
+	appendOp<A, E2>(safe, catchAllOp(f));
 
 export const ops = {
 	timeout,

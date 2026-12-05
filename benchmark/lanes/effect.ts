@@ -10,6 +10,14 @@ const parse = (s: string) =>
 	Effect.try({ try: () => decodeUser(JSON.parse(s)), catch: () => "bad_json" });
 const lookup = (id: string) => (id in STORE ? Effect.succeed(STORE[id]) : Effect.fail("not_found"));
 const step = (n: number) => Effect.sync(() => n);
+
+const fusedChain = (steps: number) => {
+	let acc: Effect.Effect<number> = step(0);
+	for (let i = 0; i < steps; i++) {
+		acc = i % 2 === 0 ? Effect.map(acc, (n) => n + 1) : Effect.flatMap(acc, (n) => step(n + 1));
+	}
+	return Effect.map(acc, (n) => String(n));
+};
 const boom = () =>
 	Effect.try({
 		try: () => {
@@ -21,13 +29,9 @@ const asyncLookup = () =>
 	Effect.tryPromise({ try: () => Promise.resolve(STORE.u1), catch: () => "boom" });
 let flakyN = 0;
 const flaky = () =>
-	Effect.try({
-		try: () => {
-			flakyN += 1;
-			if (flakyN % 3 !== 0) throw new Error("not yet");
-			return "ok";
-		},
-		catch: () => "boom",
+	Effect.suspend(() => {
+		flakyN += 1;
+		return flakyN % 3 === 0 ? Effect.succeed("ok") : Effect.fail("boom");
 	});
 
 export const build = {
@@ -72,6 +76,8 @@ export const build = {
 			for (let i = 0; i < 20; i++) sum += yield* step(1);
 			return String(sum);
 		}),
+	fusedChain10: () => fusedChain(10),
+	fusedChain20: () => fusedChain(20),
 	thrown: () =>
 		Effect.gen(function* () {
 			return yield* boom();
@@ -81,6 +87,12 @@ export const build = {
 			const o = yield* parse('{"name":"demo"}');
 			const n = yield* asyncLookup();
 			return `${n}:${String(o.name)}`;
+		}),
+	asyncStep5: () =>
+		Effect.gen(function* () {
+			let last = "";
+			for (let i = 0; i < 5; i++) last = yield* asyncLookup();
+			return last;
 		}),
 	concurrency: () =>
 		Effect.gen(function* () {
