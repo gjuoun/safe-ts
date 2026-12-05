@@ -78,7 +78,7 @@ count(5);
 unsub();
 ```
 
-The UI surface ships as the `@gjuoun/safe-ts/ui` subpath export.
+The UI surface ships as its own package, `@gjuoun/safe-ui`, which peers on this one so a single `Safe` exists per process. `Safe.component` appears in the type system only once `@gjuoun/safe-ui` is imported.
 ## Measured
 
 Twelve timed scenarios, both libraries building the program per call, five trials, a

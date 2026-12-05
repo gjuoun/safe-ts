@@ -1,7 +1,5 @@
-import { isThenable, Outcome } from "../outcome.ts";
-import { exec, Safe } from "../safe.ts";
-import { Scope } from "../scope.ts";
-import { type Mount, task, watch } from "../signal.ts";
+import { type Mount, Outcome, Safe, task, watch } from "@gjuoun/safe-ts";
+import { exec, isThenable, Scope } from "@gjuoun/safe-ts/internal";
 import { currentDefectHandler, defer, fallbackDefectReport, popScope, pushScope } from "./defer.ts";
 
 export type ChildValue = Node | string | number | null | undefined | false | readonly ChildValue[];

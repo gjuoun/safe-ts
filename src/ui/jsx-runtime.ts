@@ -1,4 +1,4 @@
-import { Safe } from "../safe.ts";
+import { Safe } from "@gjuoun/safe-ts";
 import {
 	type Child,
 	type ChildValue,

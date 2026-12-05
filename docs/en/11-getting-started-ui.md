@@ -32,22 +32,31 @@ settings and a `paths` alias:
 	"compilerOptions": {
 		"lib": ["ESNext", "DOM", "DOM.Iterable"],
 		"jsx": "react-jsx",
-		"jsxImportSource": "safe-ui",
+		"jsxImportSource": "@gjuoun/safe-ui",
 		"paths": {
-			"safe-ui": ["./src/ui/index.ts"],
-			"safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
-			"safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
+			"@gjuoun/safe-ui": ["./src/ui/index.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
 		}
 	}
 }
 ```
 
-`tsc` resolves `safe-ui/jsx-runtime` through the alias — that module exports
+`tsc` resolves `@gjuoun/safe-ui/jsx-runtime` through the alias — that module exports
 `jsx`/`jsxs`/`jsxDEV`/`Fragment` and the `JSX` namespace `tsc` type-checks
 against. Bun's bundler reads the same `paths`: in dev mode its transform
 imports the `jsx-dev-runtime` entry, hence the third line. Consuming the
-published package instead of this repo, point the alias at the installed
-`dist/ui` files.
+published packages instead of this repo, drop the `paths` block entirely and
+install both:
+
+```sh
+bun add @gjuoun/safe-ts @gjuoun/safe-ui
+```
+
+`@gjuoun/safe-ui` peers on the core, so there is exactly one `Safe` at runtime.
+Its types augment the core: `Safe.component` exists in the type system only
+after `@gjuoun/safe-ui` has been imported, and the UI entry is the side effect
+that installs it.
 
 ## The demo, from scratch
 

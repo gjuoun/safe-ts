@@ -65,7 +65,7 @@ rather than imported from the workspace's `@workspace/guardrail` because this re
 - `src/signal.ts` adds the reactive graph: `signal`, `computed`, `task`,
   `watch`, `batch`, `untrack`, `Mount`
 - `src/ui` renders it: `insert`, `materialize`, `Safe.component`, `render`,
-  JSX through `safe-ui/jsx-runtime` — no VDOM, components run once
+  JSX through `@gjuoun/safe-ui/jsx-runtime` — no VDOM, components run once; the UI ships as its own package (`dist-ui/`) that peers on the core, and reaches internals through the private `@gjuoun/safe-ts/internal` subpath
 - No fibers, no scheduler loop, no R channel — dependencies are constructor args
 
 ## Non-negotiables

@@ -11,6 +11,7 @@ const checks: [string, string[]][] = [
 	["biome", ["bunx", "biome", "check", "."]],
 	["no-comments", ["bun", "scripts/no-comments.ts"]],
 	["test", ["bun", "test"]],
+	["packaging", ["bun", "scripts/packaging-check.ts"]],
 	["docs:check", ["bun", "scripts/doc-check.ts"]],
 ];
 

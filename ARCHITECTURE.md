@@ -116,7 +116,7 @@ the same path through `setProp`; `on*` props are event listeners instead; a
 `ref` prop is neither — its callback or box runs synchronously with the fresh
 element, so a `defer` inside it binds to the component's own scope.
 JSX compiles with TypeScript's own automatic runtime — the demo points
-`jsxImportSource` at `safe-ui`, resolved through `tsconfig` `paths` to
+`jsxImportSource` at `@gjuoun/safe-ui`, resolved through `tsconfig` `paths` to
 `src/ui/jsx-runtime.ts` (which also answers `jsx-dev-runtime` for bundlers)
 — and the convention is explicit: a dynamic slot receives the accessor
 itself, `{count}`, never the value `{count()}`.

@@ -29,7 +29,7 @@ walkthrough is [11-getting-started-ui.md](./11-getting-started-ui.md).
 | `defer.ts` | the ambient scope stack, `defer`, the defect handler chain |
 | `render.ts` | `render(input, { onDefect? })` — root scope for a tree |
 | `jsx-runtime.ts` | `jsx`/`jsxs`/`jsxDEV`/`Fragment` + the `JSX` namespace for `tsc` |
-| `index.ts` | the `safe-ui` surface: core `Safe` extended with `component`, plus the signal layer re-exports |
+| `index.ts` | the `@gjuoun/safe-ui` surface: core `Safe` extended with `component`, plus the signal layer re-exports |
 
 ## The semantics in short
 
