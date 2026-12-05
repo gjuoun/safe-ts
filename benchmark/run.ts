@@ -15,10 +15,15 @@ const SCENARIOS = st.names;
 
 const UNTIMED = new Set(["timeoutBound", "delayWait"]);
 
+const ASYNC = new Set(["asyncInSync", "asyncStep5", "timeoutBound", "delayWait"]);
+
+const safeEntry = (name: string) => (ASYNC.has(name) ? st.run(name) : st.runSync(name));
+const effectEntry = (name: string) => (ASYNC.has(name) ? ef.run(name) : ef.runSync(name));
+
 let mismatches = 0;
 for (const name of SCENARIOS) {
-	const safe = st.show(await st.run(name));
-	const effect = ef.show(await ef.run(name));
+	const safe = st.show(await safeEntry(name));
+	const effect = ef.show(await effectEntry(name));
 	if (safe !== effect) {
 		mismatches++;
 		console.log("MISMATCH", name, { safe, effect });
@@ -71,8 +76,8 @@ for (const name of SCENARIOS) {
 	const safe: number[] = [];
 	const effect: number[] = [];
 	for (let t = 0; t < TRIALS; t++) {
-		safe.push(await measure(() => st.run(name)));
-		effect.push(await measure(() => ef.run(name)));
+		safe.push(await measure(() => safeEntry(name)));
+		effect.push(await measure(() => effectEntry(name)));
 	}
 	const sm = median(safe);
 	const em = median(effect);
