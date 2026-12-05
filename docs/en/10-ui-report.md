@@ -24,11 +24,14 @@ walkthrough is [11-getting-started-ui.md](./11-getting-started-ui.md).
 | module | role |
 |---|---|
 | `insert.ts` | `insert(parent, child, marker?)` — the one binding primitive; `materialize(safe, slots)` — Safe → live region |
-| `props.ts` | `setProp` — reactive class/attribute props, `on*` event listeners, `ref` callback/box |
+| `props.ts` | `setProp` — reactive class/attribute props, `on*` event listeners, `ref` callback/box; `splitProps` rest-props helper |
 | `component.ts` | `Safe.component(fn)` — generator body → `Safe<Node, E>`, one scope per instance |
 | `defer.ts` | the ambient scope stack, `defer`, the defect handler chain |
 | `render.ts` | `render(input, { onDefect? })` — root scope for a tree |
 | `jsx-runtime.ts` | `jsx`/`jsxs`/`jsxDEV`/`Fragment` + the `JSX` namespace for `tsc` |
+| `list.ts` | `mapArray(list, mapFn)` — reference-keyed diff, per-item scope, live index; `<For>` wraps it |
+| `context.ts` | `provide`/`use` — context over the ambient scope chain; `contextKey<T>()` |
+| `control.ts` | `Show`/`Switch`/`Match` — branch-lazy conditionals returning accessors |
 | `index.ts` | the `@gjuoun/safe-ui` surface: core `Safe` extended with `component`, plus the signal layer re-exports |
 
 ## The semantics in short
@@ -95,7 +98,7 @@ that owns it.
 
 | gate | evidence |
 |---|---|
-| tests | 156 pass, 0 fail (`bun test`): 38 new across `test/signal.test.ts` (14), `test/task.test.ts` (10), `test/ui.test.ts` (14) |
+| tests | 172 pass, 0 fail (`bun test`): 38 new in round one, 13 more in round two (list diff, context, control flow, splitProps) |
 | guardrail | `bun run check` → `guardrail: all gates green` (typecheck → biome → no-comments → test → docs:check) |
 | build | `bun run build` → `dist/index.js`, `dist/ui.js`, both `.d.ts` |
 | mount | `verify-ui-mount.ts` on the browser bundle: mount ok, click ok (`0 ×2 = 0 → 1 ×2 = 2`), task ok (`loading… → user-1`) |
@@ -111,14 +114,18 @@ Five commits on `feat/ui-signal`, one per step, each leaving the repo green:
 07b74a1 feat(ui): export surface and docs
 ```
 
+Round two — the keyed list diff, scope-chain context, branch-lazy control
+flow and `splitProps` — ships as four further commits.
+
 ## Known limitations
 
 - **JSX dynamic slots take accessors, not values.** `{count}`, not
   `{count()}` — a call is evaluated once, at build time. The automatic
   thunk-wrapping transform is a later compiler upgrade, not a runtime change.
 - **No VDOM.** Static structure is built once; dynamic points replace
-  themselves between comment markers. No keyed diff for lists, no component
-  re-runs — reactive refresh belongs to `task`, not to re-executing a
+  themselves between comment markers. `mapArray` keys items by reference —
+  duplicate primitives collapse, and there is no `key` prop — and components
+  never re-run: reactive refresh belongs to `task`, not to re-executing a
   component body.
 - **Ambient `defer` throws outside an owner scope.** Registering after an
   async `yield*` resumes, or at module top level, is a programming error

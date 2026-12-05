@@ -2,7 +2,24 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { type Outcome, Runtime, Safe } from "../src/index.ts";
 import { signal } from "../src/signal.ts";
-import { component, defer, insert, materialize, render, setProp, toNode } from "../src/ui/index.ts";
+import {
+	component,
+	contextKey,
+	defer,
+	For,
+	insert,
+	Match,
+	mapArray,
+	materialize,
+	provide,
+	render,
+	Show,
+	Switch,
+	setProp,
+	splitProps,
+	toNode,
+	use,
+} from "../src/ui/index.ts";
 import { jsx } from "../src/ui/jsx-runtime.ts";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -329,4 +346,333 @@ test("ref object-box assigns current", async () => {
 	expect(box.current).toBe(input);
 	await unmount();
 	expect(box.current).toBe(input);
+});
+
+test("mapArray adds and removes items without touching siblings", async () => {
+	const one = { id: 1 };
+	const two = { id: 2 };
+	const three = { id: 3 };
+	const items = signal<readonly { id: number }[]>([one, two, three]);
+	const rendered: number[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item) => {
+				rendered.push(item.id);
+				const li = document.createElement("li");
+				li.textContent = `item-${item.id}`;
+				return li;
+			}),
+		);
+		return box;
+	});
+	const lis = () => [...(node as Element).querySelectorAll("li")];
+	const before = lis();
+	expect(before.map((li) => li.textContent)).toEqual(["item-1", "item-2", "item-3"]);
+	items([one, three]);
+	const afterRemove = lis();
+	expect(afterRemove.map((li) => li.textContent)).toEqual(["item-1", "item-3"]);
+	expect(afterRemove[0]).toBe(before[0]);
+	expect(afterRemove[1]).toBe(before[2]);
+	items([{ id: 0 }, one, three]);
+	const afterAdd = lis();
+	expect(afterAdd.map((li) => li.textContent)).toEqual(["item-0", "item-1", "item-3"]);
+	expect(afterAdd[1]).toBe(before[0]);
+	expect(afterAdd[2]).toBe(before[2]);
+	expect(rendered).toEqual([1, 2, 3, 0]);
+	await unmount();
+});
+
+test("mapArray reorders without rebuilding", async () => {
+	const one = { id: 1 };
+	const two = { id: 2 };
+	const three = { id: 3 };
+	const items = signal([one, two, three]);
+	let renders = 0;
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item) => {
+				renders++;
+				const li = document.createElement("li");
+				li.textContent = `item-${item.id}`;
+				return li;
+			}),
+		);
+		return box;
+	});
+	const lis = () => [...(node as Element).querySelectorAll("li")];
+	const before = lis();
+	items([three, one, two]);
+	const after = lis();
+	expect(after.map((li) => li.textContent)).toEqual(["item-3", "item-1", "item-2"]);
+	expect(renders).toBe(3);
+	expect(after[1]).toBe(before[0]);
+	expect(after[2]).toBe(before[1]);
+	await unmount();
+});
+
+test("mapArray closes only the leaving item's scope", async () => {
+	const cleanups: number[] = [];
+	const one = { id: 1 };
+	const two = { id: 2 };
+	const items = signal([one, two]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item) => {
+				defer(() => cleanups.push(item.id));
+				const li = document.createElement("li");
+				return li;
+			}),
+		);
+		return box;
+	});
+	expect(cleanups).toEqual([]);
+	items([two]);
+	expect(cleanups).toEqual([1]);
+	expect((node as Element).querySelectorAll("li").length).toBe(1);
+	await unmount();
+	expect(cleanups).toEqual([1, 2]);
+});
+
+test("provide and use resolve through nested component scopes", async () => {
+	const theme = contextKey<string>("theme");
+	const seen: string[] = [];
+	const Inner = component(function* () {
+		seen.push(use(theme));
+		return document.createElement("div");
+	});
+	const Outer = component(function* () {
+		provide(theme, "dark");
+		const box = document.createElement("section");
+		box.append(materialize(Inner()));
+		return box;
+	});
+	const { unmount } = mountTree(() => {
+		const box = document.createElement("main");
+		box.append(materialize(Outer()));
+		return box;
+	});
+	await settle();
+	expect(seen).toEqual(["dark"]);
+	await unmount();
+});
+
+test("use returns the nearest registration", async () => {
+	const label = contextKey<string>();
+	const seen: string[] = [];
+	const Inner = component(function* () {
+		seen.push(use(label));
+		return document.createElement("div");
+	});
+	const Middle = component(function* () {
+		provide(label, "middle");
+		const box = document.createElement("div");
+		box.append(materialize(Inner()));
+		return box;
+	});
+	const Outer = component(function* () {
+		provide(label, "outer");
+		const box = document.createElement("section");
+		box.append(materialize(Middle()));
+		return box;
+	});
+	const { unmount } = mountTree(() => {
+		const box = document.createElement("main");
+		box.append(materialize(Outer()));
+		return box;
+	});
+	await settle();
+	expect(seen).toEqual(["middle"]);
+	await unmount();
+});
+
+test("list items resolve context from their owner chain", async () => {
+	const label = contextKey<string>();
+	const seen: string[] = [];
+	const items = signal(["a"]);
+	const Region = component(function* () {
+		provide(label, "ctx");
+		const wrap = document.createElement("div");
+		insert(
+			wrap,
+			mapArray(items, (item) => {
+				seen.push(`${item}:${use(label)}`);
+				const li = document.createElement("li");
+				li.textContent = item;
+				return li;
+			}),
+		);
+		return wrap;
+	});
+	const { unmount } = mountTree(() => {
+		const box = document.createElement("main");
+		box.append(materialize(Region()));
+		return box;
+	});
+	await settle();
+	expect(seen).toEqual(["a:ctx"]);
+	items(["a", "b"]);
+	expect(seen).toEqual(["a:ctx", "b:ctx"]);
+	await unmount();
+});
+
+test("use outside an ambient scope throws", () => {
+	const label = contextKey<string>();
+	expect(() => use(label)).toThrow();
+});
+
+test("use without a provider throws", async () => {
+	const present = contextKey<string>();
+	const missing = contextKey<string>();
+	let thrown: unknown;
+	const Owner = component(function* () {
+		provide(present, "x");
+		try {
+			use(missing);
+		} catch (error) {
+			thrown = error;
+		}
+		return document.createElement("div");
+	});
+	const { unmount } = mountTree(() => materialize(Owner()));
+	await settle();
+	expect(thrown).toBeInstanceOf(Error);
+	await unmount();
+});
+test("mapArray index accessor tracks live positions", async () => {
+	const items = signal(["a", "b"]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("ul");
+		insert(
+			box,
+			mapArray(items, (item, index) => {
+				const li = document.createElement("li");
+				insert(li, () => `${index()}:${item}`);
+				return li;
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("0:a1:b");
+	items(["b", "a"]);
+	expect(node.textContent).toBe("0:b1:a");
+	await unmount();
+});
+
+test("Show instantiates the branch lazily and cleans up on toggle", async () => {
+	const on = signal(false);
+	let renders = 0;
+	const cleanups: string[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		insert(
+			box,
+			Show({
+				when: () => on(),
+				children: () => {
+					renders++;
+					defer(() => cleanups.push("off"));
+					const panel = document.createElement("p");
+					panel.textContent = "panel";
+					return panel;
+				},
+				fallback: () => "hidden",
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("hidden");
+	expect(renders).toBe(0);
+	on(true);
+	expect(node.textContent).toBe("panel");
+	expect(renders).toBe(1);
+	expect(cleanups).toEqual([]);
+	on(false);
+	expect(node.textContent).toBe("hidden");
+	expect(cleanups).toEqual(["off"]);
+	expect(renders).toBe(1);
+	on(true);
+	expect(renders).toBe(2);
+	await unmount();
+	expect(cleanups).toEqual(["off", "off"]);
+});
+
+test("Switch runs only the first matching branch", async () => {
+	const state = signal("a");
+	const renders: string[] = [];
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		insert(
+			box,
+			Switch({
+				fallback: () => "none",
+				children: [
+					Match({
+						when: () => state() === "a",
+						children: () => {
+							renders.push("a");
+							return "A";
+						},
+					}),
+					Match({
+						when: () => state() === "b",
+						children: () => {
+							renders.push("b");
+							return "B";
+						},
+					}),
+				],
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("A");
+	expect(renders).toEqual(["a"]);
+	state("b");
+	expect(node.textContent).toBe("B");
+	expect(renders).toEqual(["a", "b"]);
+	state("c");
+	expect(node.textContent).toBe("none");
+	await unmount();
+});
+test("splitProps preserves accessor-ness", () => {
+	const theme = signal("dark");
+	const handler = (): void => {};
+	const props = { class: () => theme(), id: "root", onClick: handler };
+	const [picked, rest] = splitProps(props, "class", "id");
+	expect(picked.class).toBe(props.class);
+	expect(typeof picked.id).toBe("function");
+	expect((picked.id as unknown as () => string)()).toBe("root");
+	expect(rest.id).toBeUndefined();
+	expect(rest.onClick).toBe(handler);
+	expect(rest.class).toBeUndefined();
+});
+test("For renders items and falls back when empty", async () => {
+	const items = signal<readonly string[]>([]);
+	const { node, unmount } = mountTree(() => {
+		const box = document.createElement("div");
+		box.append(
+			For({
+				each: items,
+				fallback: () => "empty",
+				children: (item) => {
+					const li = document.createElement("li");
+					li.textContent = item;
+					return li;
+				},
+			}),
+		);
+		return box;
+	});
+	expect(node.textContent).toBe("empty");
+	items(["x", "y"]);
+	expect(node.textContent).toBe("xy");
+	items([]);
+	expect(node.textContent).toBe("empty");
+	await unmount();
 });

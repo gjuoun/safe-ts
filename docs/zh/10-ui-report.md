@@ -22,11 +22,14 @@
 | 模块 | 职责 |
 |---|---|
 | `insert.ts` | `insert(parent, child, marker?)` —— 唯一的绑定原语；`materialize(safe, slots)` —— Safe → 活区域 |
-| `props.ts` | `setProp` —— 响应式 class/属性 prop，`on*` 事件监听，`ref` 回调/盒子 |
+| `props.ts` | `setProp` —— 响应式 class/属性 prop，`on*` 事件监听，`ref` 回调/盒子；`splitProps` rest-props 工具 |
 | `component.ts` | `Safe.component(fn)` —— generator 体 → `Safe<Node, E>`，每实例一个 scope |
 | `defer.ts` | ambient scope 栈、`defer`、缺陷上报链 |
 | `render.ts` | `render(input, { onDefect? })` —— 整棵树的 root scope |
 | `jsx-runtime.ts` | `jsx`/`jsxs`/`jsxDEV`/`Fragment` + 供 `tsc` 使用的 `JSX` 命名空间 |
+| `list.ts` | `mapArray(list, mapFn)` —— 引用为键的 diff、每项一个 scope、活索引；`<For>` 是它的薄包装 |
+| `context.ts` | `provide`/`use` —— 沿 ambient scope 链的 context；`contextKey<T>()` |
+| `control.ts` | `Show`/`Switch`/`Match` —— 分支惰性的条件渲染，返回 accessor |
 | `index.ts` | `@gjuoun/safe-ui` 门面：核心 `Safe` 扩展 `component`，加 signal 层再导出 |
 
 ## 语义速览
@@ -84,7 +87,7 @@ die 语义不变。运行期 fail 没给 `onFail`（绕过类型调用）时，�
 
 | 门 | 证据 |
 |---|---|
-| 测试 | 156 过 0 挂（`bun test`）：新增 38 个，分布 `test/signal.test.ts`（14）、`test/task.test.ts`（10）、`test/ui.test.ts`（14） |
+| 测试 | 172 过 0 挂（`bun test`）：第一轮新增 38 个，第二轮再增 13 个（list diff、context、control flow、splitProps） |
 | guardrail | `bun run check` → `guardrail: all gates green`（typecheck → biome → no-comments → test → docs:check） |
 | 构建 | `bun run build` → `dist/index.js`、`dist/ui.js` 及两份 `.d.ts` |
 | 挂载 | 浏览器 bundle 上的 `verify-ui-mount.ts`：mount ok、click ok（`0 ×2 = 0 → 1 ×2 = 2`）、task ok（`loading… → user-1`） |
@@ -100,14 +103,17 @@ die 语义不变。运行期 fail 没给 `onFail`（绕过类型调用）时，�
 07b74a1 feat(ui): export surface and docs
 ```
 
+第二轮 —— keyed 列表 diff、scope 链 context、分支惰性控制流与
+`splitProps` —— 以另外四个提交交付。
+
 ## 已知边界
 
 - **JSX 动态位传 accessor，不传值。** `{count}`，不是 `{count()}` ——
   调用会在构建时求值一次。自动包 thunk 的编译器是后续升级项，运行时
   不会变。
 - **没有 VDOM。** 静态结构一次建好；动态点在注释标记之间原地替换。
-  列表没有 keyed diff，组件不会重跑 —— 响应式刷新属于 `task`，不属于
-  重新执行组件体。
+  `mapArray` 以引用为键 —— 重复的原始值会塌缩，也没有 `key` prop —— 组件
+  永不重跑：响应式刷新属于 `task`，不属于重新执行组件体。
 - **ambient `defer` 在 owner 之外抛错。** async `yield*` 恢复之后或模块
   顶层注册，是立刻抛出的编程错误，不是静默泄漏。
 - 无 SSR/hydration、无 Suspense 边界组件、无 `useSyncExternalStore` 胶水
