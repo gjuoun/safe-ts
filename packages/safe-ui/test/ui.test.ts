@@ -17,6 +17,7 @@ import {
 	setProp,
 	splitProps,
 	toNode,
+	uniqueId,
 	use,
 } from "../src/index.ts";
 import { jsx } from "../src/jsx-runtime.ts";
@@ -699,4 +700,12 @@ test("use: directive tuple passes the argument accessor", async () => {
 	expect((node as Element).getAttribute("title")).toBe("hello");
 	expect(calls).toEqual(["tip:hello"]);
 	await unmount();
+});
+
+test("uniqueId returns stable unique ids", () => {
+	const a = uniqueId();
+	const b = uniqueId();
+	expect(a).not.toBe(b);
+	expect(a).toMatch(/^safe-\d+$/);
+	expect(a).toBe(a);
 });

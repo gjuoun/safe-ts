@@ -10,6 +10,7 @@ import {
 	type SwitchOptions,
 } from "./control.ts";
 import { defer } from "./defer.ts";
+import { uniqueId } from "./id.ts";
 import {
 	type Child,
 	type ChildValue,
@@ -73,5 +74,6 @@ export {
 	setProp,
 	splitProps,
 	toNode,
+	uniqueId,
 	use,
 };
