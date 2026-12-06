@@ -1,0 +1,11 @@
+{
+	"name": "dsh-safe-demo",
+	"id": "com.example.dshsafedemo",
+	"version": "1.0.0",
+	"build": 1,
+	"theme": "./bigface.json",
+	"capabilities": {
+		"application": true,
+		"network": { "hosts": ["api.restful-api.dev"] }
+	}
+}
