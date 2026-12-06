@@ -1,34 +1,13 @@
+import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { expect, open, test } from "nsh/test";
 
-const OBJECTS = "https://api.restful-api.dev/objects";
-const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
-const SAVE_ROUTE = `PUT ${OBJECTS}/board-1`;
-const BOARD_KEY = "dsh-safe-demo:board-id";
-
-const products = [
-	{ id: "p1", name: "Blue Dream shrimp", price: 6.5, stock: 24, category: "shrimp" },
-];
-
-const board = (list: typeof products) => ({
-	id: "board-1",
-	name: "Shrimp Lover catalog",
-	data: { currency: "CAD", products: list },
-});
-
-const seeded = { [BOARD_KEY]: "board-1" };
-
-/** Remembers what a PUT wrote, so the catalog refetch after publishing returns it. */
-const shop = (save: { status?: number } = {}) => {
-	let current: typeof products = products;
-	return {
-		[BOARD_ROUTE]: () => ({ body: board(current), delay: 20 }),
-		[SAVE_ROUTE]: (request: { body?: string | null }) => {
-			const body = JSON.parse(request.body ?? "{}");
-			current = body.data?.products ?? current;
-			return { status: save.status ?? 200, body: board(current) };
-		},
-	};
-};
+/** The shared stub server: a PUT mutates what the catalog refetch returns. */
+const shop = (save: { status?: number } = {}) =>
+	catalogRoutes({
+		seed: pick(0),
+		readDelay: 20,
+		...(save.status === undefined ? {} : { save: { status: save.status } }),
+	});
 
 test("a field validates on blur", async () => {
 	const app = await open("./App.tsx", { clock: {}, storage: seeded, network: shop() });

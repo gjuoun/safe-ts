@@ -1,15 +1,5 @@
+import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { expect, open, test } from "nsh/test";
-
-const OBJECTS = "https://api.restful-api.dev/objects";
-const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
-
-const products = [
-	{ id: "p1", name: "Blue Dream shrimp", price: 6.5, stock: 24, category: "shrimp" },
-	{ id: "p2", name: "Java moss", price: 7.5, stock: 30, category: "plant" },
-];
-
-const board = { id: "board-1", name: "Shrimp Lover catalog", data: { currency: "CAD", products } };
-const seeded = { "dsh-safe-demo:board-id": "board-1" };
 
 interface TreeNode {
 	readonly role?: string | null;
@@ -24,10 +14,12 @@ const namesIn = (node: TreeNode | null, role: string, into: string[] = []): stri
 	return into;
 };
 
+const routes = () => catalogRoutes({ seed: pick(0, 3) });
+
 test("the shell opens on the catalog and reaches settings", async () => {
 	const app = await open("./App.tsx", {
 		storage: seeded,
-		network: { [BOARD_ROUTE]: { body: board } },
+		network: routes(),
 	});
 	await app.waitFor("text:Blue Dream shrimp");
 
@@ -42,7 +34,7 @@ test("the shell opens on the catalog and reaches settings", async () => {
 test("every action carries a role and a name", async () => {
 	const app = await open("./App.tsx", {
 		storage: seeded,
-		network: { [BOARD_ROUTE]: { body: board } },
+		network: routes(),
 	});
 	await app.waitFor("text:Blue Dream shrimp");
 
@@ -56,7 +48,7 @@ test("the appearance select closes on Escape", async () => {
 	const app = await open("./App.tsx", {
 		platform: "macos",
 		storage: seeded,
-		network: { [BOARD_ROUTE]: { body: board } },
+		network: routes(),
 	});
 	await app.waitFor("text:Blue Dream shrimp");
 	await app.press("label:Settings");
@@ -71,7 +63,7 @@ test("reduced motion still navigates", async () => {
 	const app = await open("./App.tsx", {
 		reducedMotion: true,
 		storage: seeded,
-		network: { [BOARD_ROUTE]: { body: board } },
+		network: routes(),
 	});
 	await app.waitFor("text:Blue Dream shrimp");
 	await app.press("text:Blue Dream shrimp");

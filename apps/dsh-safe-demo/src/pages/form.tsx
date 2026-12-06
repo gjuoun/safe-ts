@@ -1,20 +1,19 @@
 import { Safe as S, type Safe } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage, type SelectItem } from "nsh/base";
-import { checkState, outcomeOf, useSafe } from "../lib/safe";
+import { checkState, useSafe, useSafeT } from "../lib/safe";
 import { nav } from "../nav";
-import { describeError } from "../query/http";
+import { type HttpError, describeError } from "../query/http";
+import { catalogQuery } from "../query/catalog/query";
+import { catalogRepository } from "../query/catalog/repository";
 import {
 	CATALOG_KEY,
 	type Catalog,
 	type Category,
-	loadCatalog,
+	type ShopError,
 	newProduct,
-	saveCatalog,
-	withProduct,
-} from "../query/shop";
+} from "../query/catalog/types";
 import { getQueryData, setQueryData, useQuery } from "../query/store";
-import { useMutation } from "../query/use-mutation";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { AppHeader } from "../ui/header";
@@ -45,6 +44,19 @@ const validatePrice = (value: string): Safe<number, FormError> => {
 		: S.err({ field: "price", message: "a price above 0" });
 };
 
+/** The board a new product joins; a page never starts a write on a read that never landed. */
+const requireCatalog = (): Safe<Catalog, ShopError> => {
+	const current = getQueryData<Catalog>(CATALOG_KEY);
+	if (current === undefined) {
+		return S.err({ kind: "storage", message: "the catalog is not loaded" } as const);
+	}
+	return S.ok(current);
+};
+
+/** Validation errors paint on their fields; only a transport failure belongs on the error line. */
+const transportError = (error: FormError | ShopError | undefined): HttpError | undefined =>
+	error !== undefined && "kind" in error ? error : undefined;
+
 const draftName = signal("");
 const draftPrice = signal("");
 const draftCategory = signal<Category>("shrimp");
@@ -53,41 +65,39 @@ const draftStock = signal("10");
 /** A new product: name and price validated on blur, the whole board written back on submit. */
 export function FormPage() {
 	// The board has to be loaded before a product can join it.
-	const catalog = useQuery(CATALOG_KEY, loadCatalog, { staleTime: 0, persist: true });
+	const catalog = useQuery(catalogQuery());
 	const ready = (): boolean => catalog.data() !== undefined;
 	const nameCheck = useSafe(() => validateName(draftName()), { auto: false });
 	const priceCheck = useSafe(() => validatePrice(draftPrice()), { auto: false });
 
-	const save = useMutation(
-		(product: ReturnType<typeof newProduct>) => {
-			const current = getQueryData<Catalog>(CATALOG_KEY);
-			if (current === undefined)
-				return S.err({ kind: "storage", message: "the catalog is not loaded" } as const);
-			return saveCatalog(withProduct(current, product));
-		},
-		{
-			onSuccess: (next) => {
-				setQueryData<Catalog>(CATALOG_KEY, next);
-				nav.pop();
-			},
+	const save = useSafeT(
+		() =>
+			S.try(function* () {
+				const name = yield* validateName(draftName());
+				const price = yield* validatePrice(draftPrice());
+				const current = yield* requireCatalog();
+				const stock = Number(draftStock().trim());
+				const product = newProduct(
+					name,
+					price,
+					Number.isFinite(stock) && stock >= 0 ? Math.round(stock) : 0,
+					draftCategory(),
+				);
+				return yield* catalogRepository.save(
+					catalogRepository.withProduct(current, product),
+				);
+			}),
+		(mount) => {
+			if (mount._tag !== "success") return;
+			setQueryData<Catalog>(CATALOG_KEY, mount.value);
+			nav.pop();
 		},
 	);
 
 	const publish = (): void => {
 		nameCheck.run();
 		priceCheck.run();
-		const name = outcomeOf(validateName(draftName()));
-		const price = outcomeOf(validatePrice(draftPrice()));
-		if (name._tag !== "success" || price._tag !== "success") return;
-		const stock = Number(draftStock().trim());
-		save.mutate(
-			newProduct(
-				name.value,
-				price.value,
-				Number.isFinite(stock) && stock >= 0 ? Math.round(stock) : 0,
-				draftCategory(),
-			),
-		);
+		save.run();
 	};
 
 	const nameState = () => checkState(nameCheck.get());
@@ -154,10 +164,12 @@ export function FormPage() {
 					/>
 				</Card>
 
-				<If when={save.error() !== undefined}>
+				<If when={transportError(save.error()) !== undefined}>
 					<View class="flex-row items-center gap-2">
 						<Icon name="alert" size="sm" tone="danger" />
-						<Text class="text-sm text-destructive">{describeError(save.error())}</Text>
+						<Text class="text-sm text-destructive">
+							{describeError(transportError(save.error()))}
+						</Text>
 					</View>
 				</If>
 

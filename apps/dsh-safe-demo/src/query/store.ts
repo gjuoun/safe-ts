@@ -1,6 +1,7 @@
 import type { Mount, Outcome, Safe, Task } from "@gjuoun/safe-ts";
 import { task } from "@gjuoun/safe-ts";
-import { cleanup, type Signal, Storage, signal } from "nsh";
+import { cleanup, type Signal, signal } from "nsh";
+import { readEntry, writeEntry } from "./persist";
 
 export type QueryKey = readonly unknown[];
 export type QueryStatus = "idle" | "loading" | "success" | "error";
@@ -24,7 +25,6 @@ export interface QueryOptions {
 
 const DEFAULT_STALE = 0;
 const DEFAULT_GC = 300_000;
-const PERSIST_PREFIX = "q:";
 
 interface Entry<A, E> {
 	readonly key: QueryKey;
@@ -83,32 +83,6 @@ const errorOf = <A, E>(mount: Mount<A, E>): E | undefined => {
 	return undefined;
 };
 
-const persistKey = (id: string): string => `${PERSIST_PREFIX}${id}`;
-
-const writePersisted = (id: string, data: unknown, updatedAt: number): void => {
-	void Storage.setItem(persistKey(id), JSON.stringify({ data, updatedAt })).catch(
-		(error: unknown) => {
-			console.warn(`query: could not store ${id}: ${String(error)}`);
-		},
-	);
-};
-
-const readPersisted = async <A>(
-	id: string,
-): Promise<{ data: A; updatedAt: number } | undefined> => {
-	const stored = await Storage.getItem(persistKey(id));
-	if (stored === null) return undefined;
-	try {
-		const parsed: unknown = JSON.parse(stored);
-		if (typeof parsed !== "object" || parsed === null) return undefined;
-		if (!("data" in parsed) || !("updatedAt" in parsed)) return undefined;
-		const updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0;
-		return { data: parsed.data as A, updatedAt };
-	} catch {
-		return undefined;
-	}
-};
-
 const emplace = <A, E>(
 	key: QueryKey,
 	run: () => Safe<A, E>,
@@ -147,12 +121,12 @@ const emplace = <A, E>(
 		};
 		state.set(next);
 		if (settled?._tag === "success" && entry.persist) {
-			writePersisted(id, settled.value, entry.settledAt);
+			writeEntry(id, settled.value, entry.settledAt);
 		}
 	});
 
 	if (entry.persist) {
-		entry.restore = readPersisted<A>(id).then((restored) => {
+		entry.restore = readEntry<A>(id).then((restored) => {
 			entry.restore = undefined;
 			if (restored === undefined) return;
 			const current = state();
@@ -202,11 +176,17 @@ export interface Query<A, E> {
 	refetch(): void;
 }
 
-export function useQuery<A, E>(
+/** A key, a loader and its options as one value, so a screen never repeats the three. */
+export interface QuerySpec<A, E> extends QueryOptions {
+	readonly key: QueryKey;
+	readonly run: () => Safe<A, E>;
+}
+
+const useQueryEntry = <A, E>(
 	key: QueryKey,
 	run: () => Safe<A, E>,
 	options?: QueryOptions,
-): Query<A, E> {
+): Query<A, E> => {
 	const settings = options ?? {};
 	const entry = emplace(key, run, settings);
 
@@ -236,6 +216,25 @@ export function useQuery<A, E>(
 		isFetching: () => entry.source.peek()._tag === "pending",
 		refetch: () => entry.source.call(),
 	};
+};
+
+/** One cached value for `key`, loaded at most once at a time and shared by every reader. */
+export function useQuery<A, E>(spec: QuerySpec<A, E>): Query<A, E>;
+export function useQuery<A, E>(
+	key: QueryKey,
+	run: () => Safe<A, E>,
+	options?: QueryOptions,
+): Query<A, E>;
+export function useQuery<A, E>(
+	keyOrSpec: QueryKey | QuerySpec<A, E>,
+	run?: () => Safe<A, E>,
+	options?: QueryOptions,
+): Query<A, E> {
+	if (run === undefined) {
+		const spec = keyOrSpec as QuerySpec<A, E>;
+		return useQueryEntry(spec.key, spec.run, spec);
+	}
+	return useQueryEntry(keyOrSpec as QueryKey, run, options);
 }
 
 /** Marks every entry under `prefix` (all of them without one) stale and reloads the ones in use. */

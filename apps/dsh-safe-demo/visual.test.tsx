@@ -1,17 +1,7 @@
+import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { open, test } from "nsh/test";
 
-const OBJECTS = "https://api.restful-api.dev/objects";
-const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
-
-const products = [
-	{ id: "p1", name: "Blue Dream shrimp", price: 6.5, stock: 24, category: "shrimp" },
-	{ id: "p2", name: "Crystal Red shrimp", price: 9, stock: 12, category: "shrimp" },
-	{ id: "p3", name: "Java moss", price: 7.5, stock: 30, category: "plant" },
-	{ id: "p4", name: "Bucephalandra Kedagang", price: 18, stock: 8, category: "plant" },
-];
-
-const board = { id: "board-1", name: "Shrimp Lover catalog", data: { currency: "CAD", products } };
-const seeded = { "dsh-safe-demo:board-id": "board-1" };
+const routes = () => catalogRoutes({ seed: pick(0, 1, 3, 4) });
 
 /**
  * The screens' screenshots. A screenshot needs a platform that draws, so this file only proves
@@ -43,7 +33,7 @@ for (const scheme of schemes) {
 			width: 420,
 			height: 900,
 			storage: seeded,
-			network: { [BOARD_ROUTE]: { body: board } },
+			network: routes(),
 		});
 
 		await app.waitFor("text:Blue Dream shrimp");

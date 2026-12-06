@@ -17,6 +17,18 @@ nsh test                  # headless，跑 *.test.tsx
 nsh test --target macos --filter visual   # 真平台截图（headless 画不出图）
 ```
 
+离线开发（不连公共宿主）：
+
+```sh
+bun scripts/mock-server.ts                                   # 本地 mock 后端（bun + hono，:8788）
+DSH_CATALOG_BASE=http://127.0.0.1:8788 nsh run .              # 指向它开窗口
+bash plan/scripts/mock-smoke.sh                              # 后端 HTTP 契约（curl，无需 nsh）
+bash plan/scripts/mock-live.sh                               # 真适配器 ↔ 后端，跑 live.test.tsx
+```
+
+`DSH_CATALOG_BASE` 与 `127.0.0.1` 的授权都在 `nsh.json` 的 `capabilities` 里；不设变量时应用
+连的是公共宿主。
+
 截图落在 `/tmp/jun/safe-6-nsh/shots`；日常用仓库 kb 的 `plan/scripts/nsh-demo-gate.sh`
 （check + build + test 一条命令）与 `nsh-demo-shots.sh`。
 
@@ -25,13 +37,26 @@ nsh test --target macos --filter visual   # 真平台截图（headless 画不出
 宿主没有"列出我创建的对象"的接口，所以**整个目录是一个 object**：
 
 ```
-POST /objects            { name: "Shrimp Lover catalog", data: { currency: "CAD", products: [...] } }
+POST /objects            { name: "Shrimp Lover catalog", data: { currency: "CAD", version: 1, products: [...] } }
 GET  /objects/{id}       读回目录（首启时写入种子商品）
-PUT  /objects/{id}       上架 / 改名 / 库存都写回整份目录
+PUT  /objects/{id}       上架 / 改名 / 库存都写回整份目录，带 If-Match: "<读到的 version>"
 ```
 
 首次启动没有记住 id → `POST` 建目录、id 存进 `Storage`（`dsh-safe-demo:board-id`）、再 `GET`；
 之后每次进入目录都 `GET` 一次真值，缓存只负责首屏不闪。
+
+**版本前置条件**：每次成功写入 `data.version` +1；`If-Match` 对不上 → **409**，没带 → **428**，
+两者在页面上都是 `conflict`（"someone else changed the board"）。公共宿主不实现 ETag/If-Match、
+会忽略该头，所以对公共宿主退化为后写者胜；这套前置条件由本地 mock 后端真正执行。
+调本地后端：`bun scripts/mock-server.ts` 起服务，另一个终端
+`DSH_CATALOG_BASE=http://127.0.0.1:8788 nsh run .`（该 host 与变量都在 `nsh.json` 里授权）。
+
+## 迁移：持久化信封 v1 → v2
+
+旧版缓存是 `{ data, updatedAt }`（没有版本号）。`src/query/persist.ts` 读时把它当 v1：
+判定后按 `{ v: 2, data, updatedAt }` 交给缓存，下次写入即改写为 v2；解析不了、或来自更新
+schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍是 `q:<JSON(key)>`，旧安装无需清缓存。
+标量（`dsh-safe-demo:appearance` / `:count` / `:board-id`）仍是裸字符串，不进信封。
 
 ## 结构
 
@@ -40,12 +65,22 @@ PUT  /objects/{id}       上架 / 改名 / 库存都写回整份目录
 | `App.tsx` | `SettingsProvider` + `NavStack`，把路由交给页面 |
 | `src/nav.ts` | 路由联合类型与 `createNavStack`（参数进路由，不进共享 signal） |
 | `src/pages/` | 四个屏：`list`（目录）/ `detail`（商品）/ `form`（上架）/ `settings` |
-| `src/query/shop.ts` | 目录模型：`loadCatalog` / `saveCatalog` / 种子上架 / `priceLabel` |
+| `src/query/catalog/port.ts` | 目录端口：`load` / `save`，页面看不到传输 |
+| `src/query/catalog/http-adapter.ts` | 真传输：`createHttpCatalog({ base })`，base 由组合根注入 |
+| `src/query/catalog/memory-adapter.ts` | 进程内假适配器：同一个 fake shop，没有 socket |
+| `src/query/catalog/fake-shop.ts` | 唯一的内存店铺：`create` / `load` / `save`（版本前置条件） |
+| `src/query/catalog/repository.ts` | 页面唯一入口：`load` / `save` / `withProduct` / `withoutProduct` |
+| `src/query/catalog/query.ts` | 目录缓存条目：key + loader + options，页面只写 `useQuery(catalogQuery())` |
+| `src/query/catalog/seed.ts` | 种子货架与 board 文档形状（适配器、mock、测试共用一份） |
+| `src/query/catalog/index.ts` | 组合根：适配器只在这里被挑选并构造 |
+| `src/query/persist.ts` | `Storage` 的唯一写入者：命名空间、`v: 2` 信封、读时迁移、`change` 订阅 |
+| `src/config.ts` | `CATALOG_BASE`：默认公共宿主，`DSH_CATALOG_BASE` 覆盖 |
+| `scripts/mock-server.ts` | 本地 mock 后端（bun + hono）：`nsh run` 时把 base 指过来 |
 | `src/query/http.ts` | `getJson` / `postJson` / `putJson`：给 `fetch` 包一层 `Safe`，错误只有 http / network / storage |
 | `src/query/store.ts` | 缓存级桥：条目 = key + `signal<QueryState>` + safe-ts `task` + 订阅计数 + GC |
 | `src/query/use-mutation.ts` | 一次 `Safe` 程序的 pending / error / success |
-| `src/lib/safe.tsx` | 组件级桥：`useSafe(build, { auto })`、`checkState`、`outcomeOf` |
-| `src/store/settings.tsx` | `context()` 提供的外观与计数，`Storage` 持久化 + `change` 同步 |
+| `src/lib/safe.tsx` | 组件级桥：`useSafe(build, { auto })`、`useSafeT(program, onSettled)`、`checkState` |
+| `src/store/settings.tsx` | `context()` 提供的外观与计数，经 `persist` 持久化 + `change` 同步 |
 | `src/ui/` | 应用的样式层：`*.tv.ts` 变体表 + 薄组件，只用主题 token；图标只经 `icon.tsx` |
 | `DESIGN.md` | 设计标准、motion token、每个屏的 motion inventory（写代码之前先写） |
 | `bigface.json` | 主题：32 个 shadcn role + 14 个 `theme-*` |
@@ -53,16 +88,20 @@ PUT  /objects/{id}       上架 / 改名 / 库存都写回整份目录
 
 ## 三条纪律
 
-1. **视图文件不 import `@gjuoun/safe-ts`；逻辑文件不 import `nsh`。** 同时认识两边的只有两个桥：
-   `src/lib/safe.tsx`（组件级）与 `src/query/store.ts`（缓存级）。
+1. **视图文件不 import `@gjuoun/safe-ts`；逻辑文件不 import `nsh`。** 认识两边的只有三处桥：
+   `src/lib/safe.tsx`（组件级）、`src/query/store.ts`（缓存级），以及
+   `src/query/catalog/*-adapter.ts`（传输级：`fetch` + `Safe`；页面永远看不到它）。
 2. **一个 `useSafe` = 一段可独立开始 / 取消 / 重试的程序**；页面草稿是页面自己的 signal。
-3. **纯函数用 `outcomeOf`（`Runtime.runSync`）**，不进 `useSafe` —— 没有过程可取消。
+3. **一次提交 = 一个 `Safe.try` generator**（`useSafeT` + `onSettled`）：校验与写入都在生成器里
+   `yield*`，落定在微任务之后，续做写在回调里 —— 不在 runner 里 `Runtime.runSync`。
 
 ## 数据层语义
 
-- `useQuery(key, run, { staleTime, persist })`：SWR——旧值先画，后台再校验；`staleTime` 内不再请求。
+- `useQuery(catalogQuery())`：一个 spec 里同时给出 key / loader / options；三参数写法仍可用。
+- SWR——旧值先画，后台再校验；`staleTime` 内不再请求。
 - `invalidate(prefix?)` / `prefetch(key, run)` / `setQueryData(key, next)`：标记过期、预取、乐观写。
-- `persist: true`：条目落到 `Storage` 的 `q:<JSON(key)>`，重启先画存储里的值再校验。
+- `persist: true`：条目经 `src/query/persist.ts` 落到 `q:<JSON(key)>`，信封 `{ v: 2, data, updatedAt }`，
+  旧的 `{ data, updatedAt }` 读时迁移、下次写入改写；重启先画存储里的值再校验。
 - 条目自己的 `task` 用 safe-ts 的取消语义：新一次 load 打断上一次，被打断的结果不写进缓存。
 
 ## 四个屏各证明什么
@@ -71,7 +110,7 @@ PUT  /objects/{id}       上架 / 改名 / 库存都写回整份目录
 |---|---|
 | 目录 | 同一 key 一次请求、下拉刷新、`List` 虚拟化、loading/error/empty 三态、首启建目录再读回 |
 | 商品 | 缓存命中无闪烁、`NavPage` 栈、乐观改名 —— `PUT` 之后重新 `GET` 就是新名字、失败回滚 |
-| 上架 | `useSafe(..., { auto: false })` 失焦校验、纯函数决定能否提交、服务端失败保留草稿、成功后目录重取到新品 |
+| 上架 | `useSafe(..., { auto: false })` 失焦校验、一个 `Safe.try` generator 一次提交、服务端失败保留草稿、成功后目录重取到新品 |
 | 设置 | `context()` 全局状态、`Storage` 持久化并跨启动恢复、`change` 事件同步另一窗口、`Select` / `Switch` |
 
 ## 两个生成命令
