@@ -1,5 +1,5 @@
-import type { Mount, Outcome, Safe } from "@gjuoun/safe-ts";
-import { Runtime, task } from "@gjuoun/safe-ts";
+import { Safe, task } from "@gjuoun/safe-ts";
+import type { Mount } from "@gjuoun/safe-ts";
 import { cleanup, effect, signal } from "nsh";
 
 export interface Runner<A, E> {
@@ -36,9 +36,6 @@ export function checkState<A, E>(mount: Mount<A, E>): CheckState<A, E> {
 	}
 }
 
-/** A pure `Safe`'s outcome right now: the submit decision for validation with no work to cancel. */
-export const outcomeOf = <A, E>(safe: Safe<A, E>): Outcome<A, E> => Runtime.runSync(safe);
-
 export function useSafe<A, E>(build: () => Safe<A, E>, options?: SafeOptions): Runner<A, E> {
 	const source = task(build);
 	const cell = signal<Mount<A, E>>(source.peek());
@@ -57,5 +54,43 @@ export function useSafe<A, E>(build: () => Safe<A, E>, options?: SafeOptions): R
 		run() {
 			source.call();
 		},
+	};
+}
+
+/** A generator program's states, plus the one callback a settled run can reach. */
+export interface GeneratorRunner<A, E> {
+	get(): Mount<A, E>;
+	pending(): boolean;
+	error(): E | undefined;
+	run(): void;
+}
+
+/**
+ * One `Safe.try` program per submit — validation and the write in a single generator, where each
+ * step is `yield*`. A settled mount cannot be read after `run()` (the task settles a microtask
+ * later, `signal.ts:307`), so the continuation is the `onSettled` callback, never a synchronous
+ * read: this runner deliberately has no `get()` on the settled state.
+ */
+export function useSafeT<A, E>(
+	program: () => Safe<A, E>,
+	onSettled: (mount: Mount<A, E>) => void,
+): GeneratorRunner<A, E> {
+	const source = task(program);
+	const cell = signal<Mount<A, E>>(source.peek());
+	const stop = source.subscribe((mount) => {
+		cell.set(mount);
+		if (mount._tag === "success" || mount._tag === "fail" || mount._tag === "die") {
+			onSettled(mount);
+		}
+	});
+	cleanup(stop);
+	return {
+		get: () => cell(),
+		pending: () => cell()._tag === "pending",
+		error: () => {
+			const mount = cell();
+			return mount._tag === "fail" ? mount.error : undefined;
+		},
+		run: () => source.call(),
 	};
 }
