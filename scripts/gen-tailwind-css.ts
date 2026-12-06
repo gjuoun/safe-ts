@@ -26,7 +26,7 @@ const sections = (json: unknown) => {
 };
 
 const repo = resolve(import.meta.dir, "..");
-const app = resolve(repo, process.argv[2] ?? "apps/01-hello");
+const app = resolve(repo, process.argv[2] ?? "apps/dsh-safe-demo");
 const basePath =
 	process.env.NSH_THEME_JSON ??
 	`${process.env.HOME}/code/longbridge/nsh/crates/nsh-base/src/default-theme.json`;
