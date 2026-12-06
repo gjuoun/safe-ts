@@ -79,11 +79,7 @@ export const catalogRoutes = (scenario: Scenario): Routes => {
 			const current = shop.load(id);
 			const written =
 				scenario.transform === undefined ? body : transformed(body, scenario.transform);
-			const result = shop.save(
-				id,
-				written,
-				preconditionOf(request, current?.data.version ?? 1),
-			);
+			const result = shop.save(id, written, preconditionOf(request, current?.data.version ?? 1));
 			if (!result.ok) return { status: result.status, delay: saveDelay };
 			return { body: result.board, delay: saveDelay };
 		},

@@ -1,8 +1,8 @@
 import type { Mount, Outcome, Safe, Task } from "@gjuoun/safe-ts";
 import { task } from "@gjuoun/safe-ts";
 import { cleanup, type Signal, signal } from "nsh";
-import type { QueryKey } from "./key";
 import { device } from "./device";
+import type { QueryKey } from "./key";
 
 export type { QueryKey };
 export type QueryStatus = "idle" | "loading" | "success" | "error";

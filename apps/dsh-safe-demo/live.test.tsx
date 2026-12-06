@@ -1,5 +1,5 @@
-import { BOARD_KEY, OBJECTS } from "./test/catalog-network";
 import { expect, open, test } from "nsh/test";
+import { BOARD_KEY, OBJECTS } from "./test/catalog-network";
 
 const target = process.env.DSH_CATALOG_BASE;
 const againstMock = target !== undefined && target.startsWith("http://127.0.0.1");

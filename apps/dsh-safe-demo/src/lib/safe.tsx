@@ -1,5 +1,5 @@
-import { Safe, task } from "@gjuoun/safe-ts";
 import type { Mount } from "@gjuoun/safe-ts";
+import { type Safe, task } from "@gjuoun/safe-ts";
 import { cleanup, effect, signal } from "nsh";
 
 export interface Runner<A, E> {

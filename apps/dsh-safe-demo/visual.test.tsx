@@ -1,5 +1,5 @@
-import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { open, test } from "nsh/test";
+import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 
 const routes = () => catalogRoutes({ seed: pick(0, 1, 3, 4) });
 

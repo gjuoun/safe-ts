@@ -1,5 +1,5 @@
-import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { expect, open, test } from "nsh/test";
+import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 
 interface TreeNode {
 	readonly role?: string | null;

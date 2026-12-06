@@ -1,5 +1,12 @@
-import { BOARD_ID, BOARD_KEY, CATALOG_KEY, catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { expect, open, test } from "nsh/test";
+import {
+	BOARD_ID,
+	BOARD_KEY,
+	CATALOG_KEY,
+	catalogRoutes,
+	pick,
+	seeded,
+} from "./test/catalog-network";
 
 const products = pick(0, 3);
 

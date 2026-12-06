@@ -1,5 +1,5 @@
-import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { expect, open, test } from "nsh/test";
+import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 
 /** The shared stub server: a PUT mutates what the catalog refetch returns. */
 const shop = (save: { status?: number } = {}) =>
