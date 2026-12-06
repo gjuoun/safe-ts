@@ -11,6 +11,7 @@ export const buttonLook = {
 				label: "text-foreground",
 			},
 			ghost: { root: "bg-transparent active:bg-accent", label: "text-muted-foreground" },
+			link: { root: "bg-transparent active:opacity-60", label: "text-primary" },
 			danger: { root: "bg-destructive active:bg-destructive/90", label: "text-background" },
 		},
 		size: {

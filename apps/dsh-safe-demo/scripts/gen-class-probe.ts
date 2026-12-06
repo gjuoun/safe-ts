@@ -1,9 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { badgeLook } from "../components/badge.tv";
-import { buttonLook } from "../components/button.tv";
-import { cardLook } from "../components/card.tv";
-import { inputLook } from "../components/input.tv";
+import { asyncViewLook } from "../src/ui/async-view.tv";
+import { badgeLook } from "../src/ui/badge.tv";
+import { buttonLook } from "../src/ui/button.tv";
+import { cardLook } from "../src/ui/card.tv";
+import { headerLook } from "../src/ui/header.tv";
+import { iconLook } from "../src/ui/icon.tv";
+import { inputLook } from "../src/ui/input.tv";
+import { selectLook } from "../src/ui/select.tv";
+import { switchLook } from "../src/ui/switch.tv";
 
 const strings = new Set<string>();
 
@@ -19,6 +24,11 @@ collect({ slots: buttonLook.slots, variants: buttonLook.variants });
 collect({ slots: badgeLook.slots, variants: badgeLook.variants });
 collect(cardLook.slots);
 collect({ base: inputLook.base, variants: inputLook.variants });
+collect(headerLook.slots);
+collect({ base: iconLook.base, variants: iconLook.variants });
+collect(selectLook.slots);
+collect(switchLook.slots);
+collect(asyncViewLook.slots);
 
 const body = [...strings]
 	.sort()
