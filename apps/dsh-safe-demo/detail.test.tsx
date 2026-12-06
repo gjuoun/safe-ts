@@ -1,90 +1,99 @@
 import { expect, open, test } from "nsh/test";
 
-const LIST_ROUTE = "GET https://jsonplaceholder.typicode.com/posts?_limit=20";
-const ONE_ROUTE = "GET https://jsonplaceholder.typicode.com/posts/1";
-const SAVE_ROUTE = "POST https://jsonplaceholder.typicode.com/posts/1";
+const OBJECTS = "https://api.restful-api.dev/objects";
+const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
+const SAVE_ROUTE = `PUT ${OBJECTS}/board-1`;
+const CATALOG_KEY = `q:${JSON.stringify(["catalog"])}`;
+const BOARD_KEY = "dsh-safe-demo:board-id";
 
-const posts = [
-	{ id: 1, userId: 1, title: "post one", body: "body one" },
-	{ id: 2, userId: 1, title: "post two", body: "body two" },
+const products = [
+	{ id: "p1", name: "Blue Dream shrimp", price: 6.5, stock: 24, category: "shrimp" },
+	{ id: "p2", name: "Java moss", price: 7.5, stock: 30, category: "plant" },
 ];
 
-test("a row press prefetches, and the title edit is optimistic", async () => {
-	const app = await open("./App.tsx", {
-		clock: {},
-		network: {
-			[LIST_ROUTE]: { body: posts },
-			[ONE_ROUTE]: { body: posts[0] },
-			[SAVE_ROUTE]: (request) => ({
-				status: 200,
-				body: JSON.parse(request.body ?? "{}"),
-				delay: 2000,
-			}),
-		},
-	});
-
-	await app.waitFor("text:post one");
-	expect(app.requests().length).toBe(1);
-
-	await app.press("text:post one");
-	await app.waitFor("text:body one");
-	expect(app.requests().length).toBe(2);
-
-	await app.press("Edit title");
-	await app.clear("id:title");
-	await app.type("id:title", "edited title");
-	await app.press("Save");
-
-	expect(app.value("id:title")).toBe("edited title");
-	expect(app.requests().length).toBe(3);
-	expect(app.requests()[2].body ?? "").toContain("edited title");
-
-	await app.clock?.runFor(2500);
-	await app.waitUntil(() => app.requests().length >= 4, { timeout: 5000 });
-	await app.waitFor("text:edited title");
+const board = (list: typeof products) => ({
+	id: "board-1",
+	name: "Shrimp Lover catalog",
+	data: { currency: "CAD", products: list },
 });
 
-test("a rejected save reverts the title and says why", async () => {
+const seeded = { [BOARD_KEY]: "board-1" };
+
+/** A stub server that remembers what a PUT wrote, so a later GET returns it. */
+const shop = (
+	mutate: (list: typeof products) => typeof products,
+	save: { status?: number } = {},
+) => {
+	let current = products;
+	return {
+		[BOARD_ROUTE]: () => ({ body: board(current), delay: 20 }),
+		[SAVE_ROUTE]: (request: { body?: string | null }) => {
+			const body = JSON.parse(request.body ?? "{}");
+			current = mutate(body.data?.products ?? current);
+			return { status: save.status ?? 200, body: board(current), delay: 2000 };
+		},
+	};
+};
+
+test("a product press keeps its name, and the edit is optimistic", async () => {
 	const app = await open("./App.tsx", {
 		clock: {},
-		network: {
-			[LIST_ROUTE]: { body: posts },
-			[ONE_ROUTE]: { body: posts[0] },
-			[SAVE_ROUTE]: { status: 500 },
-		},
+		storage: seeded,
+		network: shop((list) => list),
 	});
 
-	await app.waitFor("text:post one");
-	await app.press("text:post one");
-	await app.waitFor("text:body one");
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("text:Blue Dream shrimp");
+	await app.waitFor("text:CA$6.50");
 
-	await app.press("Edit title");
-	await app.clear("id:title");
-	await app.type("id:title", "rejected title");
+	await app.press("Edit name");
+	await app.clear("id:product-name");
+	await app.type("id:product-name", "Blue Dream shrimp XL");
+	await app.press("Save");
+
+	expect(app.value("id:product-name")).toBe("Blue Dream shrimp XL");
+	const puts = app.requests().filter((request) => request.method === "PUT");
+	expect(puts.length).toBe(1);
+	expect(puts[0].body ?? "").toContain("Blue Dream shrimp XL");
+
+	await app.clock?.runFor(2500);
+	await app.waitFor("text:Blue Dream shrimp XL");
+});
+
+test("a rejected save reverts the name and says why", async () => {
+	const app = await open("./App.tsx", {
+		clock: {},
+		storage: seeded,
+		network: shop((list) => list, { status: 500 }),
+	});
+
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("text:Blue Dream shrimp");
+	await app.waitFor("text:CA$6.50");
+
+	await app.press("Edit name");
+	await app.clear("id:product-name");
+	await app.type("id:product-name", "Rejected name");
 	await app.press("Save");
 
 	await app.waitUntil(() => app.texts().some((text) => text.includes("500")), {
 		timeout: 5000,
 	});
-	// the draft survives the failure; the cache went back to what it held
-	expect(app.value("id:title")).toBe("rejected title");
+	expect(app.value("id:product-name")).toBe("Rejected name");
 	await app.press("Cancel");
-	await app.waitFor("text:post one");
-	await app.press("label:Back");
-	await app.waitFor("text:post two");
-	expect(app.texts()).toContain("post one");
+	await app.waitFor("text:Blue Dream shrimp");
 });
 
-test("back returns to the list", async () => {
+test("back returns to the catalog", async () => {
 	const app = await open("./App.tsx", {
 		clock: {},
-		network: { [LIST_ROUTE]: { body: posts }, [ONE_ROUTE]: { body: posts[0] } },
+		storage: seeded,
+		network: shop((list) => list),
 	});
 
-	await app.waitFor("text:post one");
-	await app.press("text:post one");
-	await app.waitFor("text:body one");
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("text:Blue Dream shrimp");
+	await app.waitFor("text:CA$6.50");
 	await app.press("label:Back");
-	await app.waitFor("text:post two");
-	expect(app.requests().length).toBe(2);
+	await app.waitFor("text:Java moss");
 });

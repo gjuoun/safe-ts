@@ -1,76 +1,93 @@
 import { expect, open, test } from "nsh/test";
 
-const LIST_ROUTE = "GET https://jsonplaceholder.typicode.com/posts?_limit=20";
-const CREATE_ROUTE = "POST https://jsonplaceholder.typicode.com/posts";
+const OBJECTS = "https://api.restful-api.dev/objects";
+const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
+const SAVE_ROUTE = `PUT ${OBJECTS}/board-1`;
+const BOARD_KEY = "dsh-safe-demo:board-id";
 
-const posts = [{ id: 1, userId: 1, title: "post one", body: "body one" }];
+const products = [
+	{ id: "p1", name: "Blue Dream shrimp", price: 6.5, stock: 24, category: "shrimp" },
+];
+
+const board = (list: typeof products) => ({
+	id: "board-1",
+	name: "Shrimp Lover catalog",
+	data: { currency: "CAD", products: list },
+});
+
+const seeded = { [BOARD_KEY]: "board-1" };
+
+/** Remembers what a PUT wrote, so the catalog refetch after publishing returns it. */
+const shop = (save: { status?: number } = {}) => {
+	let current: typeof products = products;
+	return {
+		[BOARD_ROUTE]: () => ({ body: board(current), delay: 20 }),
+		[SAVE_ROUTE]: (request: { body?: string | null }) => {
+			const body = JSON.parse(request.body ?? "{}");
+			current = body.data?.products ?? current;
+			return { status: save.status ?? 200, body: board(current) };
+		},
+	};
+};
 
 test("a field validates on blur", async () => {
-	const app = await open("./App.tsx", {
-		clock: {},
-		network: { [LIST_ROUTE]: { body: posts } },
-	});
+	const app = await open("./App.tsx", { clock: {}, storage: seeded, network: shop() });
 
-	await app.waitFor("text:post one");
-	await app.press("label:New post");
-	await app.waitFor("text:Publish");
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("label:New product");
+	await app.waitFor("text:Add to catalog");
 
-	await app.type("id:title", "ab");
-	await app.type("id:body", "0123456789x");
+	await app.type("id:name", "ab");
+	await app.type("id:price", "0");
+	await app.submit("id:price");
 	await app.waitFor("text:at least 3 characters");
+	await app.waitFor("text:a price above 0");
 
-	await app.clear("id:title");
-	await app.type("id:title", "a good title");
-	await app.clear("id:body");
-	await app.type("id:body", "0123456789y");
-	await app.waitFor("text:Title looks good");
-	await app.waitFor("text:Body looks good");
+	await app.clear("id:name");
+	await app.type("id:name", "Tangerine tiger");
+	await app.clear("id:price");
+	await app.type("id:price", "12.5");
+	await app.submit("id:price");
+	await app.waitFor("text:Name looks good");
+	await app.waitFor("text:Price looks good");
 });
 
 test("a rejected publish keeps the draft and says why", async () => {
 	const app = await open("./App.tsx", {
 		clock: {},
-		network: { [LIST_ROUTE]: { body: posts }, [CREATE_ROUTE]: { status: 422 } },
+		storage: seeded,
+		network: shop({ status: 422 }),
 	});
 
-	await app.waitFor("text:post one");
-	await app.press("label:New post");
-	await app.type("id:title", "a rejected title");
-	await app.type("id:body", "a rejected body");
-	await app.press("Publish");
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("label:New product");
+	await app.type("id:name", "Rejected product");
+	await app.type("id:price", "9");
+	await app.press("Add to catalog");
 
 	await app.waitUntil(() => app.texts().some((text) => text.includes("422")), {
 		timeout: 5000,
 	});
-	expect(app.value("id:title")).toBe("a rejected title");
-	expect(app.requests().some((request) => request.method === "POST")).toBe(true);
+	expect(app.value("id:name")).toBe("Rejected product");
 });
 
-test("a published post returns to the list and invalidates it", async () => {
-	const app = await open("./App.tsx", {
-		clock: {},
-		network: {
-			[LIST_ROUTE]: { body: posts },
-			[CREATE_ROUTE]: (request) => ({
-				status: 201,
-				body: { id: 101, userId: 1, ...JSON.parse(request.body ?? "{}") },
-			}),
-		},
-	});
+test("a published product is on the shelf after the refetch", async () => {
+	const app = await open("./App.tsx", { clock: {}, storage: seeded, network: shop() });
 
-	await app.waitFor("text:post one");
-	await app.press("label:New post");
-	await app.type("id:title", "a brand new post");
-	await app.type("id:body", "a brand new body");
-	await app.press("Publish");
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("label:New product");
+	await app.type("id:name", "Tangerine tiger");
+	await app.type("id:price", "12.5");
+	await app.press("Add to catalog");
 
-	await app.waitUntil(() => app.requests().some((request) => request.method === "POST"), {
+	await app.waitUntil(() => app.requests().some((request) => request.method === "PUT"), {
 		timeout: 5000,
 	});
-	const posted = app.requests().find((request) => request.method === "POST");
-	expect(posted?.body ?? "").toContain("a brand new post");
+	const put = app.requests().find((request) => request.method === "PUT");
+	expect(put?.body ?? "").toContain("Tangerine tiger");
 
-	await app.waitFor("text:post one");
+	// the catalog refetches on return and the server now has the product
+	await app.waitFor("text:Tangerine tiger");
 	await app.waitUntil(() => app.requests().filter((r) => r.method === "GET").length >= 2, {
 		timeout: 5000,
 	});

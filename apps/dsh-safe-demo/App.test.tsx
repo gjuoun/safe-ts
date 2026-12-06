@@ -1,12 +1,15 @@
 import { expect, open, test } from "nsh/test";
 
-const POSTS_ROUTE = "GET https://jsonplaceholder.typicode.com/posts?_limit=20";
-const ONE_ROUTE = "GET https://jsonplaceholder.typicode.com/posts/1";
+const OBJECTS = "https://api.restful-api.dev/objects";
+const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
 
-const posts = [
-	{ id: 1, userId: 1, title: "post one", body: "body one" },
-	{ id: 2, userId: 1, title: "post two", body: "body two" },
+const products = [
+	{ id: "p1", name: "Blue Dream shrimp", price: 6.5, stock: 24, category: "shrimp" },
+	{ id: "p2", name: "Java moss", price: 7.5, stock: 30, category: "plant" },
 ];
+
+const board = { id: "board-1", name: "Shrimp Lover catalog", data: { currency: "CAD", products } };
+const seeded = { "dsh-safe-demo:board-id": "board-1" };
 
 interface TreeNode {
 	readonly role?: string | null;
@@ -21,38 +24,41 @@ const namesIn = (node: TreeNode | null, role: string, into: string[] = []): stri
 	return into;
 };
 
-test("the shell opens on the list and reaches settings", async () => {
+test("the shell opens on the catalog and reaches settings", async () => {
 	const app = await open("./App.tsx", {
-		network: { [POSTS_ROUTE]: { body: posts }, [ONE_ROUTE]: { body: posts[0] } },
+		storage: seeded,
+		network: { [BOARD_ROUTE]: { body: board } },
 	});
-	await app.waitFor("text:post one");
+	await app.waitFor("text:Blue Dream shrimp");
 
 	await app.press("label:Settings");
 	await app.waitFor("text:Appearance");
 	expect(app.texts()).toContain("Settings");
 
 	await app.press("label:Back");
-	await app.waitFor("text:post one");
+	await app.waitFor("text:Blue Dream shrimp");
 });
 
 test("every action carries a role and a name", async () => {
 	const app = await open("./App.tsx", {
-		network: { [POSTS_ROUTE]: { body: posts }, [ONE_ROUTE]: { body: posts[0] } },
+		storage: seeded,
+		network: { [BOARD_ROUTE]: { body: board } },
 	});
-	await app.waitFor("text:post one");
+	await app.waitFor("text:Blue Dream shrimp");
 
 	const buttons = namesIn(app.accessibility(), "button");
 	expect(buttons.length).toBeGreaterThan(0);
 	expect(buttons).toContain("Settings");
-	expect(buttons).toContain("New post");
+	expect(buttons).toContain("New product");
 });
 
 test("the appearance select closes on Escape", async () => {
 	const app = await open("./App.tsx", {
 		platform: "macos",
-		network: { [POSTS_ROUTE]: { body: posts }, [ONE_ROUTE]: { body: posts[0] } },
+		storage: seeded,
+		network: { [BOARD_ROUTE]: { body: board } },
 	});
-	await app.waitFor("text:post one");
+	await app.waitFor("text:Blue Dream shrimp");
 	await app.press("label:Settings");
 	await app.press("label:Appearance");
 	await app.waitFor("text:Dark");
@@ -64,9 +70,10 @@ test("the appearance select closes on Escape", async () => {
 test("reduced motion still navigates", async () => {
 	const app = await open("./App.tsx", {
 		reducedMotion: true,
-		network: { [POSTS_ROUTE]: { body: posts }, [ONE_ROUTE]: { body: posts[0] } },
+		storage: seeded,
+		network: { [BOARD_ROUTE]: { body: board } },
 	});
-	await app.waitFor("text:post one");
-	await app.press("text:post one");
-	await app.waitFor("text:body one");
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("text:Blue Dream shrimp");
+	await app.waitFor("text:CA$6.50");
 });
