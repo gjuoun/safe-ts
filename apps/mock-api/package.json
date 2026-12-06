@@ -1,0 +1,19 @@
+{
+	"name": "mock-api",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "bun src/main.ts",
+		"typecheck": "bunx tsc --noEmit",
+		"test": "bun test src/",
+		"check": "bun run typecheck && bun run test"
+	},
+	"dependencies": {
+		"@gjuoun/safe-ts": "file:../../packages/safe-ts",
+		"hono": "^4.13.23"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"typescript": "5.9.3"
+	}
+}
