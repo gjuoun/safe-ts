@@ -139,6 +139,7 @@ function subscribeHost<T>(
 	return () => {
 		listener.kill();
 		source.subs.delete(listener);
+		if (source instanceof TaskNode) source.checkRelease();
 	};
 }
 

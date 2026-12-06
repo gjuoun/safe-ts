@@ -56,6 +56,25 @@ test("task aborts its run when subscriptions drop to zero", async () => {
 	expect(aborted).toBe(true);
 });
 
+test("task aborts its run when its last subscriber unsubscribes", async () => {
+	let aborted = false;
+	const t = task(() =>
+		Safe.call((scheduler: Scheduler) => {
+			scheduler.onCancel(() => {
+				aborted = true;
+			});
+			return new Promise<void>(() => {});
+		}),
+	);
+	const unsub = t.subscribe(() => {});
+	t.call();
+	await tick();
+	expect(t.peek()._tag).toBe("pending");
+	unsub();
+	await tick();
+	expect(aborted).toBe(true);
+});
+
 test("task.call runs without subscribers and writes back", async () => {
 	const t = task((amount: number) => Safe.ok(amount * 2));
 	t.call(21);
