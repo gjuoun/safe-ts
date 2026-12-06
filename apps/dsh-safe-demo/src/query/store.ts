@@ -1,9 +1,10 @@
 import type { Mount, Outcome, Safe, Task } from "@gjuoun/safe-ts";
 import { task } from "@gjuoun/safe-ts";
 import { cleanup, type Signal, signal } from "nsh";
-import { readEntry, writeEntry } from "./persist";
+import type { QueryKey } from "./key";
+import { device } from "./device";
 
-export type QueryKey = readonly unknown[];
+export type { QueryKey };
 export type QueryStatus = "idle" | "loading" | "success" | "error";
 
 /** What a cached entry holds now; `updatedAt` is when the last load settled. */
@@ -121,14 +122,15 @@ const emplace = <A, E>(
 		};
 		state.set(next);
 		if (settled?._tag === "success" && entry.persist) {
-			writeEntry(id, settled.value, entry.settledAt);
+			device.write(id, settled.value, entry.settledAt);
 		}
 	});
 
 	if (entry.persist) {
-		entry.restore = readEntry<A>(id).then((restored) => {
+		entry.restore = device.read<A>(id).then((outcome) => {
 			entry.restore = undefined;
-			if (restored === undefined) return;
+			if (outcome.status !== "hit") return;
+			const restored = outcome.entry;
 			const current = state();
 			if (current.data !== undefined || current.status === "error") return;
 			entry.settledAt = restored.updatedAt;
@@ -203,7 +205,9 @@ const useQueryEntry = <A, E>(
 		if (entry.subs > 0) return;
 		const gcTime = options?.gcTime ?? DEFAULT_GC;
 		entry.gc = setTimeout(() => {
-			if (entry.subs === 0) entries.delete(entry.id);
+			if (entry.subs !== 0) return;
+			entries.delete(entry.id);
+			if (entry.persist) device.remove(entry.id);
 		}, gcTime);
 	});
 
@@ -277,10 +281,12 @@ export function setQueryData<A>(key: QueryKey, update: A | ((previous: A | undef
 
 /** Drops a cached entry entirely (a delete, or a key that no longer applies). */
 export function removeQuery(key: QueryKey): void {
-	const entry = entries.get(hash(key));
+	const id = hash(key);
+	const entry = entries.get(id);
 	if (entry === undefined) return;
 	if (entry.gc !== undefined) clearTimeout(entry.gc);
-	entries.delete(hash(key));
+	entries.delete(id);
+	if (entry.persist) device.remove(id);
 }
 
 /** How many entries the cache holds now (the tests' window into it). */

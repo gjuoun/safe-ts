@@ -1,18 +1,19 @@
 import { Safe as S, type Safe } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage, type SelectItem } from "nsh/base";
+import { describeError } from "../lib/messages";
 import { checkState, useSafe, useSafeT } from "../lib/safe";
 import { nav } from "../nav";
-import { type HttpError, describeError } from "../query/http";
 import { catalogQuery } from "../query/catalog/query";
 import { catalogRepository } from "../query/catalog/repository";
 import {
 	CATALOG_KEY,
 	type Catalog,
 	type Category,
-	type ShopError,
 	newProduct,
+	type ShopError,
 } from "../query/catalog/types";
+import type { HttpError } from "../query/http.client";
 import { getQueryData, setQueryData, useQuery } from "../query/store";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -48,14 +49,14 @@ const validatePrice = (value: string): Safe<number, FormError> => {
 const requireCatalog = (): Safe<Catalog, ShopError> => {
 	const current = getQueryData<Catalog>(CATALOG_KEY);
 	if (current === undefined) {
-		return S.err({ kind: "storage", message: "the catalog is not loaded" } as const);
+		return S.err({ kind: "unloaded", message: "the catalog is not loaded" } as const);
 	}
 	return S.ok(current);
 };
 
 /** Validation errors paint on their fields; only a transport failure belongs on the error line. */
 const transportError = (error: FormError | ShopError | undefined): HttpError | undefined =>
-	error !== undefined && "kind" in error ? error : undefined;
+	error !== undefined && "kind" in error && error.kind !== "unloaded" ? error : undefined;
 
 const draftName = signal("");
 const draftPrice = signal("");
@@ -83,9 +84,7 @@ export function FormPage() {
 					Number.isFinite(stock) && stock >= 0 ? Math.round(stock) : 0,
 					draftCategory(),
 				);
-				return yield* catalogRepository.save(
-					catalogRepository.withProduct(current, product),
-				);
+				return yield* catalogRepository.save(catalogRepository.withProduct(current, product));
 			}),
 		(mount) => {
 			if (mount._tag !== "success") return;

@@ -1,70 +1,54 @@
 import { Safe } from "@gjuoun/safe-ts";
-import { fetchJson, toHttpError } from "../http";
-import { readText, writeText } from "../persist";
+import { device } from "../device";
+import type { HttpClient, HttpError } from "../http.client";
 import type { CatalogPort } from "./port";
-import { type BoardBody, SEED_PRODUCTS, boardBody } from "./seed";
-import type { Catalog, ShopError } from "./types";
+import { type BoardBody, boardBody, SEED_PRODUCTS } from "./seed";
+import type { Catalog } from "./types";
 
 const BOARD_ID = "board-id";
+const OBJECTS = "/objects";
 
 export interface HttpCatalogOptions {
-	/** Where the catalog lives: the public demo host, or the mock backend on localhost. */
-	readonly base: string;
+	/** The one client this adapter is given; where it points is the composition root's call. */
+	readonly http: HttpClient;
 }
 
 /** The real transport: one board document over HTTP, with the install's id remembered locally. */
 export const createHttpCatalog = (options: HttpCatalogOptions): CatalogPort => {
-	const objects = `${options.base}/objects`;
+	const http = options.http;
 
-	const boardId = async (signal: AbortSignal): Promise<string> => {
-		const stored = await readText(BOARD_ID);
-		if (stored !== null) return stored;
-		const created = await fetchJson<{ readonly id: string }>(
-			objects,
-			{
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(boardBody(SEED_PRODUCTS)),
-			},
-			signal,
-		);
-		writeText(BOARD_ID, created.id);
-		return created.id;
-	};
+	const readBoard = (id: string): Safe<Catalog, HttpError> =>
+		http.get<BoardBody>(`${OBJECTS}/${id}`).map((board) => ({
+			id,
+			version: board.data.version,
+			products: board.data.products,
+		}));
+
+	/** A first launch, or a board that is gone: create it, remember its id, then read it back. */
+	const createBoard = (): Safe<Catalog, HttpError> =>
+		Safe.try(function* () {
+			const created = yield* http.post<{ readonly id: string }>(OBJECTS, boardBody(SEED_PRODUCTS));
+			device.writeScalar(BOARD_ID, created.id);
+			return yield* readBoard(created.id);
+		});
 
 	return {
 		load: () =>
-			Safe.call(
-				async (scheduler) => {
-					const id = await boardId(scheduler.signal);
-					const board = await fetchJson<BoardBody>(
-						`${objects}/${id}`,
-						undefined,
-						scheduler.signal,
-					);
-					return { id, version: board.data.version, products: board.data.products };
-				},
-				(thrown) => toHttpError(objects, thrown),
-			),
+			Safe.try(function* () {
+				const stored = yield* Safe.call(() => device.readScalar(BOARD_ID));
+				if (stored === null) return yield* createBoard();
+				return yield* readBoard(stored).catchAll((failure) =>
+					failure.kind === "http" && failure.status === 404 ? createBoard() : Safe.err(failure),
+				);
+			}),
 		save: (catalog: Catalog) =>
-			Safe.call(
-				async (scheduler) => {
-					const board = await fetchJson<BoardBody>(
-						`${objects}/${catalog.id}`,
-						{
-							method: "PUT",
-							headers: {
-								"content-type": "application/json",
-								// The version this copy was read at: the host answers 409 if it moved on.
-								"if-match": `"${catalog.version}"`,
-							},
-							body: JSON.stringify(boardBody(catalog.products, catalog.version)),
-						},
-						scheduler.signal,
-					);
-					return { id: catalog.id, version: board.data.version, products: board.data.products };
-				},
-				(thrown) => toHttpError(objects, thrown),
-			),
+			Safe.try(function* () {
+				const board = yield* http.put<BoardBody>(
+					`${OBJECTS}/${catalog.id}`,
+					boardBody(catalog.products, catalog.version),
+					{ "if-match": `"${catalog.version}"` },
+				);
+				return { id: catalog.id, version: board.data.version, products: board.data.products };
+			}),
 	};
 };

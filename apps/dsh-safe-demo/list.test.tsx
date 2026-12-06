@@ -1,13 +1,17 @@
+import { expect, open, test } from "nsh/test";
+import { createFakeShop } from "./src/query/catalog/fake-shop";
+import { SEED_PRODUCTS } from "./src/query/catalog/seed";
 import {
 	BOARD_ID,
 	BOARD_KEY,
 	BOARD_ROUTE,
 	CATALOG_KEY,
+	CREATE_ROUTE,
 	catalogRoutes,
+	OBJECTS,
 	pick,
 	seeded,
 } from "./test/catalog-network";
-import { expect, open, test } from "nsh/test";
 
 const products = pick(0, 3);
 
@@ -48,6 +52,25 @@ test("a failed load shows the error and Retry asks again", async () => {
 	await app.waitFor("text:/network failed/i");
 	await app.press("Retry");
 	await app.waitUntil(() => app.requests().length === 2, { timeout: 5000 });
+});
+
+test("a stored board id the server no longer has is replaced, not shown as an error", async () => {
+	const shop = createFakeShop(SEED_PRODUCTS);
+	const board = shop.create({ data: { products: [...SEED_PRODUCTS] } });
+
+	const app = await open("./App.tsx", {
+		clock: {},
+		storage: { [BOARD_KEY]: "board-gone" },
+		network: {
+			[`GET ${OBJECTS}/board-gone`]: { status: 404 },
+			[CREATE_ROUTE]: { body: { id: board.id } },
+			[`GET ${OBJECTS}/${board.id}`]: { body: board },
+		},
+	});
+
+	await app.waitFor("text:Blue Dream shrimp");
+	expect(app.requests().map((request) => request.method)).toEqual(["GET", "POST", "GET"]);
+	expect(app.storage()[BOARD_KEY]).toBe(board.id);
 });
 
 test("an empty board shows the empty state", async () => {

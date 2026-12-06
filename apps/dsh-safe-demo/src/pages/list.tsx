@@ -1,9 +1,9 @@
 import { List, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
+import { describeError } from "../lib/messages";
 import { nav } from "../nav";
 import { catalogQuery } from "../query/catalog/query";
 import { type Catalog, priceLabel } from "../query/catalog/types";
-import { describeError } from "../query/http";
 import { useQuery } from "../query/store";
 import { AsyncView } from "../ui/async-view";
 import { Badge } from "../ui/badge";

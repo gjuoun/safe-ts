@@ -1,12 +1,11 @@
 import { Safe as S } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
+import { describeError } from "../lib/messages";
 import { nav } from "../nav";
 import { catalogQuery } from "../query/catalog/query";
 import { catalogRepository } from "../query/catalog/repository";
-import { type Catalog, type Product, priceLabel } from "../query/catalog/types";
-import { CATALOG_KEY } from "../query/catalog/types";
-import { describeError } from "../query/http";
+import { CATALOG_KEY, type Catalog, type Product, priceLabel } from "../query/catalog/types";
 import { getQueryData, invalidate, setQueryData, useQuery } from "../query/store";
 import { useMutation } from "../query/use-mutation";
 import { Badge } from "../ui/badge";
@@ -41,7 +40,7 @@ export function DetailPage(props: { id: string }) {
 		(vars: SaveVars) => {
 			const current = getQueryData<Catalog>(CATALOG_KEY);
 			if (current === undefined) {
-				return S.err({ kind: "storage", message: "the catalog is not loaded" } as const);
+				return S.err({ kind: "unloaded", message: "the catalog is not loaded" } as const);
 			}
 			return catalogRepository.save(replace(current, vars.updated));
 		},

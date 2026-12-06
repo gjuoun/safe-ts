@@ -1,13 +1,13 @@
-import { type Accessor, context, setColorScheme, signal } from "nsh";
+import { type Accessor, cleanup, context, setColorScheme, signal } from "nsh";
 import type { JSX } from "nsh/jsx-runtime";
-import { keyOf, readText, subscribe, writeText } from "../query/persist";
+import { device } from "../query/device";
 
 export type Appearance = "system" | "light" | "dark";
 
 const APPEARANCE = "appearance";
 const COUNT = "count";
-const KEY_APPEARANCE = keyOf(APPEARANCE);
-const KEY_COUNT = keyOf(COUNT);
+const KEY_APPEARANCE = device.scalarKey(APPEARANCE);
+const KEY_COUNT = device.scalarKey(COUNT);
 
 export interface Settings {
 	appearance: Accessor<Appearance>;
@@ -24,14 +24,6 @@ let started = false;
 const isAppearance = (value: string | null): value is Appearance =>
 	value === "system" || value === "light" || value === "dark";
 
-const asNumber = (value: string | null): number | undefined => {
-	if (value === null) return undefined;
-	const parsed = Number(value);
-	return Number.isFinite(parsed) ? parsed : undefined;
-};
-
-
-
 const show = (next: Appearance): void => {
 	appearanceValue.set(next);
 	setColorScheme(next);
@@ -45,7 +37,7 @@ export const applyChange = (change: { key?: string | null; value?: string | null
 		return;
 	}
 	if (change.key === KEY_COUNT) {
-		const parsed = asNumber(value);
+		const parsed = device.parseNumber(value);
 		if (parsed !== undefined) countValue.set(parsed);
 	}
 };
@@ -55,16 +47,16 @@ export const settings: Settings = {
 	count: countValue,
 	setAppearance(next) {
 		show(next);
-		writeText(APPEARANCE, next);
+		device.writeScalar(APPEARANCE, next);
 	},
 	increment() {
 		const next = countValue() + 1;
 		countValue.set(next);
-		writeText(COUNT, String(next));
+		device.writeNumber(COUNT, next);
 	},
 	reset() {
 		countValue.set(0);
-		writeText(COUNT, "0");
+		device.writeNumber(COUNT, 0);
 	},
 };
 
@@ -74,20 +66,29 @@ export function hydrate(): void {
 	started = true;
 	void (async () => {
 		const [storedAppearance, storedCount] = await Promise.all([
-			readText(APPEARANCE),
-			readText(COUNT),
+			device.readScalar(APPEARANCE),
+			device.readNumber(COUNT),
 		]);
 		if (isAppearance(storedAppearance)) show(storedAppearance);
-		const restored = asNumber(storedCount);
-		if (restored !== undefined) countValue.set(restored);
+		if (storedCount !== undefined) countValue.set(storedCount);
 	})();
-	subscribe(applyChange);
+	stopFollowing = device.onChange(applyChange);
 }
+
+let stopFollowing: (() => void) | undefined;
+
+/** Stops following other windows; the store hands back the platform's own disposer. */
+const release = (): void => {
+	stopFollowing?.();
+	stopFollowing = undefined;
+	started = false;
+};
 
 const SettingsContext = context<Settings | null>(null);
 
 export function SettingsProvider(props: { children?: JSX.Element }): JSX.Element {
 	hydrate();
+	cleanup(release);
 	return <SettingsContext.Provider value={settings}>{props.children}</SettingsContext.Provider>;
 }
 

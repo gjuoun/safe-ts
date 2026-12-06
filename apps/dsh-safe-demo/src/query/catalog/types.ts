@@ -1,6 +1,5 @@
-import type { Safe } from "@gjuoun/safe-ts";
-import type { HttpError } from "../http";
-import type { QueryKey } from "../store";
+import type { HttpError } from "../http.client";
+import type { QueryKey } from "../key";
 
 export type Category = "shrimp" | "plant";
 
@@ -19,7 +18,7 @@ export interface Catalog {
 	readonly products: readonly Product[];
 }
 
-export type ShopError = HttpError | { readonly kind: "storage"; readonly message: string };
+export type ShopError = HttpError | { readonly kind: "unloaded"; readonly message: string };
 
 /** The one key the whole catalog lives under, whichever adapter answers. */
 export const CATALOG_KEY: QueryKey = ["catalog"];
