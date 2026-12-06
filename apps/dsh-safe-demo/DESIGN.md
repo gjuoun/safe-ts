@@ -48,34 +48,37 @@ that its only change is an instant swap.
 
 ## Screens — motion inventory
 
-### List (`src/pages/list.tsx`)
+### Catalog (`src/pages/list.tsx`)
 
-1. First load → the AsyncView spinner and label fade in, `motion-fast`, opacity.
+1. First load (or the first launch creating the board) → the AsyncView spinner and label fade
+   in, `motion-fast`, opacity.
 2. Refresh over existing rows → rows cross-fade rather than flash, `motion-base`, opacity.
 3. Pull to refresh → indicator lifts `motion-lift` and settles with `motion-spring`.
 4. Row press → `active:` wash (`bg-accent`) and `motion-press` scale.
-5. Row press → detail → `NavPage animation="default"` (system slide; instant under reduced motion).
+5. Row press → product → `NavPage animation="default"` (system slide; instant under reduced motion).
 6. Failure → error block fades in with Retry, `motion-fast`; Retry spins the spinner again.
 
-### Detail (`src/pages/detail.tsx`)
+### Product (`src/pages/detail.tsx`)
 
 1. Enter and leave → stack animation from `NavPage`.
-2. Prefetched render → no motion: the cache hit paints the final frame at once.
-3. "Edit title" → the draft input fades in under the title, `motion-base`, opacity.
-4. Save → button `motion-press`; the optimistic title in the list reflows with
+2. Render from the cached catalog → no motion: the cache hit paints the final frame at once.
+3. "Edit name" → the draft input fades in under the name, `motion-base`, opacity.
+4. Save → button `motion-press`; the optimistic name in the catalog reflows with
    `LayoutAnimation.configureNext(Presets.easeInEaseOut)` on the way back.
-5. Failure → the error line fades in and the title reverts in one frame, `motion-fast`.
+5. Failure → the error line fades in and the name reverts in one frame, `motion-fast`.
 
-### Form (`src/pages/form.tsx`)
+### New product (`src/pages/form.tsx`)
 
 1. Field focus → ring appears, `motion-fast`, colors.
 2. Blur with an invalid value → border turns `destructive` and the error line fades in,
    `motion-fast`.
 3. Blur with a valid value → the ok line fades in, `motion-fast`, `theme-green`.
-4. Submit pending → label swaps to "Saving…" and the button dims, `motion-base`.
-5. Success → pop back with the stack animation; the new row appears in the list with
-   `motion-slow` via `LayoutAnimation`.
-6. Rejected by the server → the server error line fades in above the button, draft kept,
+4. Category select press → popup grows from the trigger (desktop) or slides up (phone),
+   `motion-base`.
+5. Submit pending → label swaps to "Publishing…" and the button dims, `motion-base`.
+6. Success → pop back with the stack animation; the catalog refetches and the new product
+   appears with `motion-slow` via `LayoutAnimation`.
+7. Rejected by the server → the server error line fades in above the button, draft kept,
    `motion-fast`.
 
 ### Settings (`src/pages/settings.tsx`)
