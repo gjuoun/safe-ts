@@ -5,11 +5,16 @@
 token 的 `ui`、`NavStack` 路由、跨启动持久化。逻辑用 safe-ts，视图用 NSH 原语，两者只在两个
 桥文件里相遇。
 
-写入是真的：目录存在 `api.restful-api.dev` 的一个 object 里，上架/改名之后再读回来就是新值。
+写入是真的：目录存在本地 mock 后端（`apps/mock-api`）的一个 object 里，上架/改名之后再读回来就是新值。
 
 ## 跑
 
+后端先起，它是唯一的数据源：
+
 ```sh
+cd apps/mock-api && bun run dev          # bun + hono，:8788
+
+cd apps/dsh-safe-demo
 nsh run .                 # 窗口里看；motion / 键盘 / 手感靠它
 nsh check                 # 唯一的类型检查（TS 7）
 nsh build                 # 打包器的类名与资源检查（check 看不到 View 里的字符串）
@@ -17,20 +22,17 @@ nsh test                  # headless，跑 *.test.tsx
 nsh test --target macos --filter visual   # 真平台截图（headless 画不出图）
 ```
 
-离线开发（不连公共宿主）：
+`CATALOG_BASE` 默认就是 `http://127.0.0.1:8788`，该 host 在 `nsh.json` 的 `capabilities` 里授权。
+后端没起时应用照常开窗、首屏画存储里的值，写操作报 `network`。指向别处用 `DSH_CATALOG_BASE`
+（换 host 要同时改授权）。
 
 ```sh
-bun scripts/mock-server.ts                                   # 本地 mock 后端（bun + hono，:8788）
-DSH_CATALOG_BASE=http://127.0.0.1:8788 nsh run .              # 指向它开窗口
-bash plan/scripts/mock-smoke.sh                              # 后端 HTTP 契约（curl，无需 nsh）
-bash plan/scripts/mock-live.sh                               # 真适配器 ↔ 后端，跑 live.test.tsx
+bash ~/.notebook/project/gjuoun/safe-ts/plan/scripts/mock-smoke.sh     # 后端 HTTP 契约（curl，无需 nsh）
+bash ~/.notebook/project/gjuoun/safe-ts/plan/scripts/mock-live.sh      # 真适配器 ↔ 后端，跑 live.test.tsx
+bash ~/.notebook/project/gjuoun/safe-ts/plan/scripts/nsh-demo-gate.sh  # check + build + test 一条命令
 ```
 
-`DSH_CATALOG_BASE` 与 `127.0.0.1` 的授权都在 `nsh.json` 的 `capabilities` 里；不设变量时应用
-连的是公共宿主。
-
-截图落在 `/tmp/jun/safe-6-nsh/shots`；日常用仓库 kb 的 `plan/scripts/nsh-demo-gate.sh`
-（check + build + test 一条命令）与 `nsh-demo-shots.sh`。
+截图落在 `/tmp/jun/safe-6-nsh/shots`；`nsh-demo-shots.sh` 出图。
 
 ## 数据：一个目录一个 object
 
@@ -46,14 +48,12 @@ PUT  /objects/{id}       上架 / 改名 / 库存都写回整份目录，带 If-
 之后每次进入目录都 `GET` 一次真值，缓存只负责首屏不闪。
 
 **版本前置条件**：每次成功写入 `data.version` +1；`If-Match` 对不上 → **409**，没带 → **428**，
-两者在页面上都是 `conflict`（"someone else changed the board"）。公共宿主不实现 ETag/If-Match、
-会忽略该头，所以对公共宿主退化为后写者胜；这套前置条件由本地 mock 后端真正执行。
-调本地后端：`bun scripts/mock-server.ts` 起服务，另一个终端
-`DSH_CATALOG_BASE=http://127.0.0.1:8788 nsh run .`（该 host 与变量都在 `nsh.json` 里授权）。
+两者在页面上都是 `conflict`（"someone else changed the board"）。这套前置条件由 `apps/mock-api`
+真正执行；换成任何忽略 `If-Match` 的宿主就退化为后写者胜。
 
 ## 迁移：持久化信封 v1 → v2
 
-旧版缓存是 `{ data, updatedAt }`（没有版本号）。`src/query/persist.ts` 读时把它当 v1：
+旧版缓存是 `{ data, updatedAt }`（没有版本号）。`src/query/device.store.ts` 读时把它当 v1：
 判定后按 `{ v: 2, data, updatedAt }` 交给缓存，下次写入即改写为 v2；解析不了、或来自更新
 schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍是 `q:<JSON(key)>`，旧安装无需清缓存。
 标量（`dsh-safe-demo:appearance` / `:count` / `:board-id`）仍是裸字符串，不进信封。
@@ -73,10 +73,12 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 | `src/query/catalog/query.ts` | 目录缓存条目：key + loader + options，页面只写 `useQuery(catalogQuery())` |
 | `src/query/catalog/seed.ts` | 种子货架与 board 文档形状（适配器、mock、测试共用一份） |
 | `src/query/catalog/index.ts` | 组合根：适配器只在这里被挑选并构造 |
-| `src/query/persist.ts` | `Storage` 的唯一写入者：命名空间、`v: 2` 信封、读时迁移、`change` 订阅 |
-| `src/config.ts` | `CATALOG_BASE`：默认公共宿主，`DSH_CATALOG_BASE` 覆盖 |
-| `scripts/mock-server.ts` | 本地 mock 后端（bun + hono）：`nsh run` 时把 base 指过来 |
-| `src/query/http.ts` | `getJson` / `postJson` / `putJson`：给 `fetch` 包一层 `Safe`，错误只有 http / network / storage |
+| `src/query/device.store.ts` | `Storage` 的唯一写入者（`DeviceStore`）：键前缀、`v: 2` 信封、读时迁移、驱逐、`change` 订阅 |
+| `src/query/device.ts` | 组合根：`Storage` 只在这里被命名一次 |
+| `src/config.ts` | `CATALOG_BASE`：默认 `http://127.0.0.1:8788`（`apps/mock-api`），`DSH_CATALOG_BASE` 覆盖 |
+| `../mock-api/` | 本地 mock 后端（bun + hono + safe-ts，:8788）：默认 base 就是它 |
+| `src/query/http.client.ts` | `HttpClient`：构造注入 baseUrl / fetch / 默认头，`get` / `post` / `put` 返回 `Safe`，错误只有 http / conflict / network |
+| `src/lib/messages.ts` | 失败到一句话的映射（页面唯一读的地方） |
 | `src/query/store.ts` | 缓存级桥：条目 = key + `signal<QueryState>` + safe-ts `task` + 订阅计数 + GC |
 | `src/query/use-mutation.ts` | 一次 `Safe` 程序的 pending / error / success |
 | `src/lib/safe.tsx` | 组件级桥：`useSafe(build, { auto })`、`useSafeT(program, onSettled)`、`checkState` |
@@ -100,8 +102,9 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 - `useQuery(catalogQuery())`：一个 spec 里同时给出 key / loader / options；三参数写法仍可用。
 - SWR——旧值先画，后台再校验；`staleTime` 内不再请求。
 - `invalidate(prefix?)` / `prefetch(key, run)` / `setQueryData(key, next)`：标记过期、预取、乐观写。
-- `persist: true`：条目经 `src/query/persist.ts` 落到 `q:<JSON(key)>`，信封 `{ v: 2, data, updatedAt }`，
-  旧的 `{ data, updatedAt }` 读时迁移、下次写入改写；重启先画存储里的值再校验。
+- `persist: true`：条目经 `src/query/device.store.ts` 落到 `q:<JSON(key)>`，信封 `{ v: 2, data, updatedAt }`，
+  旧的 `{ data, updatedAt }` 读时迁移、下次写入改写；重启先画存储里的值再校验。读不出来（坏信封、
+  更新 schema）算 `unusable` 而不是 `miss`：驱逐一次再回网络，不会把一次读失败当成首启。
 - 条目自己的 `task` 用 safe-ts 的取消语义：新一次 load 打断上一次，被打断的结果不写进缓存。
 
 ## 四个屏各证明什么

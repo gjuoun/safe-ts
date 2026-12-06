@@ -6,7 +6,7 @@
 	"theme": "./bigface.json",
 	"capabilities": {
 		"application": true,
-		"network": { "hosts": ["api.restful-api.dev", "127.0.0.1"] },
+		"network": { "hosts": ["127.0.0.1"] },
 		"process": { "env": ["DSH_CATALOG_BASE"] }
 	}
 }

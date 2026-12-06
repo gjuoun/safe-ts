@@ -1,7 +1,6 @@
 {
 	"private": true,
 	"devDependencies": {
-		"hono": "^4.13.23",
 		"tailwindcss": "^4"
 	},
 	"dependencies": {

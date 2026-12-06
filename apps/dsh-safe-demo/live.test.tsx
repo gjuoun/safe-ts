@@ -6,7 +6,7 @@ const againstMock = target !== undefined && target.startsWith("http://127.0.0.1"
 
 /**
  * The one test that leaves the process: the real adapter, the real socket, the 127.0.0.1 grant,
- * and the bootstrap POST — all only passing when scripts/mock-server.ts is up and
+ * and the bootstrap POST — all only passing when `apps/mock-api` is up and
  * `DSH_CATALOG_BASE` points at it (`plan/scripts/mock-live.sh` does both).
  */
 test("live: the real adapter creates and reads the board on the mock backend", async () => {
