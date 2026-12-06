@@ -1,10 +1,13 @@
-import { type Accessor, context, Storage, setColorScheme, signal } from "nsh";
+import { type Accessor, context, setColorScheme, signal } from "nsh";
 import type { JSX } from "nsh/jsx-runtime";
+import { keyOf, readText, subscribe, writeText } from "../query/persist";
 
 export type Appearance = "system" | "light" | "dark";
 
-const KEY_APPEARANCE = "dsh-safe-demo:appearance";
-const KEY_COUNT = "dsh-safe-demo:count";
+const APPEARANCE = "appearance";
+const COUNT = "count";
+const KEY_APPEARANCE = keyOf(APPEARANCE);
+const KEY_COUNT = keyOf(COUNT);
 
 export interface Settings {
 	appearance: Accessor<Appearance>;
@@ -27,11 +30,7 @@ const asNumber = (value: string | null): number | undefined => {
 	return Number.isFinite(parsed) ? parsed : undefined;
 };
 
-const persist = (key: string, value: string): void => {
-	void Storage.setItem(key, value).catch((error: unknown) => {
-		console.warn(`settings: could not store ${key}: ${String(error)}`);
-	});
-};
+
 
 const show = (next: Appearance): void => {
 	appearanceValue.set(next);
@@ -56,16 +55,16 @@ export const settings: Settings = {
 	count: countValue,
 	setAppearance(next) {
 		show(next);
-		persist(KEY_APPEARANCE, next);
+		writeText(APPEARANCE, next);
 	},
 	increment() {
 		const next = countValue() + 1;
 		countValue.set(next);
-		persist(KEY_COUNT, String(next));
+		writeText(COUNT, String(next));
 	},
 	reset() {
 		countValue.set(0);
-		persist(KEY_COUNT, "0");
+		writeText(COUNT, "0");
 	},
 };
 
@@ -75,14 +74,14 @@ export function hydrate(): void {
 	started = true;
 	void (async () => {
 		const [storedAppearance, storedCount] = await Promise.all([
-			Storage.getItem(KEY_APPEARANCE),
-			Storage.getItem(KEY_COUNT),
+			readText(APPEARANCE),
+			readText(COUNT),
 		]);
 		if (isAppearance(storedAppearance)) show(storedAppearance);
 		const restored = asNumber(storedCount);
 		if (restored !== undefined) countValue.set(restored);
 	})();
-	Storage.on("change", applyChange);
+	subscribe(applyChange);
 }
 
 const SettingsContext = context<Settings | null>(null);
