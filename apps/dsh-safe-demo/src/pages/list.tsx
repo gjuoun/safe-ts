@@ -1,8 +1,9 @@
 import { List, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { nav } from "../nav";
+import { catalogQuery } from "../query/catalog/query";
+import { type Catalog, priceLabel } from "../query/catalog/types";
 import { describeError } from "../query/http";
-import { CATALOG_KEY, type Catalog, loadCatalog, priceLabel } from "../query/shop";
 import { useQuery } from "../query/store";
 import { AsyncView } from "../ui/async-view";
 import { Badge } from "../ui/badge";
@@ -13,7 +14,7 @@ const rowClass =
 
 /** The catalog: one cached board, a virtualized list, pull-to-refresh. */
 export function ListPage() {
-	const catalog = useQuery(CATALOG_KEY, loadCatalog, { staleTime: 0, persist: true });
+	const catalog = useQuery(catalogQuery());
 	const products = (): Catalog["products"] => catalog.data()?.products ?? [];
 	const refresh = () => catalog.refetch();
 

@@ -3,6 +3,8 @@ import { Safe } from "@gjuoun/safe-ts";
 /** Everything a request can fail with, and nothing else: the page renders every kind the same way. */
 export type HttpError =
 	| { readonly kind: "http"; readonly url: string; readonly status: number }
+	/** The board moved on since it was read: 409 (stale version) or 428 (no version named). */
+	| { readonly kind: "conflict"; readonly url: string; readonly status: number }
 	| { readonly kind: "network"; readonly url: string; readonly message: string }
 	| { readonly kind: "storage"; readonly message: string };
 
@@ -16,10 +18,13 @@ export class HttpStatus extends Error {
 	}
 }
 
-const toHttpError = (url: string, thrown: unknown): HttpError =>
-	thrown instanceof HttpStatus
-		? { kind: "http", url, status: thrown.status }
-		: {
+/** The one place a thrown request becomes an `HttpError`: 409/428 are conflicts, not plain HTTP. */
+export const toHttpError = (url: string, thrown: unknown): HttpError =>
+	thrown instanceof HttpStatus && (thrown.status === 409 || thrown.status === 428)
+		? { kind: "conflict", url, status: thrown.status }
+		: thrown instanceof HttpStatus
+			? { kind: "http", url, status: thrown.status }
+			: {
 				kind: "network",
 				url,
 				message: thrown instanceof Error ? thrown.message : String(thrown),
@@ -64,6 +69,11 @@ export const putJson = <A>(url: string, body: unknown): Safe<A, HttpError> =>
 /** The one line a screen shows for a failure. */
 export const describeError = (error: HttpError | undefined): string => {
 	if (error === undefined) return "";
+	if (error.kind === "conflict") {
+		return error.status === 409
+			? "Someone else changed the board before this save."
+			: "The board changed before it was saved.";
+	}
 	if (error.kind === "http") return `The server answered ${error.status}.`;
 	if (error.kind === "storage") return `The device refused to store it: ${error.message}`;
 	return `The network failed: ${error.message}`;

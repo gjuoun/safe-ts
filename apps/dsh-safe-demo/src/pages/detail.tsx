@@ -1,16 +1,13 @@
+import { Safe as S } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { nav } from "../nav";
+import { catalogQuery } from "../query/catalog/query";
+import { catalogRepository } from "../query/catalog/repository";
+import { type Catalog, type Product, priceLabel } from "../query/catalog/types";
+import { CATALOG_KEY } from "../query/catalog/types";
 import { describeError } from "../query/http";
-import {
-	CATALOG_KEY,
-	type Catalog,
-	loadCatalog,
-	type Product,
-	priceLabel,
-	saveCatalog,
-} from "../query/shop";
-import { getQueryData, setQueryData, useQuery } from "../query/store";
+import { getQueryData, invalidate, setQueryData, useQuery } from "../query/store";
 import { useMutation } from "../query/use-mutation";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -19,19 +16,20 @@ import { Icon } from "../ui/icon";
 import { Input } from "../ui/input";
 
 interface SaveVars {
+	/** What the row shows after the optimistic write. */
 	readonly updated: Product;
+	/** What the row showed before it, and all a failed write puts back. */
 	readonly previous: Product;
-	readonly previousCatalog: Catalog;
 }
 
 const replace = (catalog: Catalog, product: Product): Catalog => ({
-	id: catalog.id,
+	...catalog,
 	products: catalog.products.map((item) => (item.id === product.id ? product : item)),
 });
 
 /** One product: edited optimistically here, written back to the board on save. */
 export function DetailPage(props: { id: string }) {
-	const catalog = useQuery(CATALOG_KEY, loadCatalog, { staleTime: 0, persist: true });
+	const catalog = useQuery(catalogQuery());
 	const editing = signal(false);
 	const draft = signal("");
 	const product = (): Product | undefined =>
@@ -42,16 +40,24 @@ export function DetailPage(props: { id: string }) {
 	const save = useMutation(
 		(vars: SaveVars) => {
 			const current = getQueryData<Catalog>(CATALOG_KEY);
-			const base = current ?? vars.previousCatalog;
-			return saveCatalog(replace(base, vars.updated));
+			if (current === undefined) {
+				return S.err({ kind: "storage", message: "the catalog is not loaded" } as const);
+			}
+			return catalogRepository.save(replace(current, vars.updated));
 		},
 		{
-			onSuccess: (next) => {
+			onSuccess: () => {
 				editing.set(false);
-				setQueryData<Catalog>(CATALOG_KEY, next);
+				// The cache holds the guess until the board is read again: show what the server kept.
+				invalidate(CATALOG_KEY);
 			},
 			onError: (_error, vars) => {
-				setQueryData<Catalog>(CATALOG_KEY, vars.previousCatalog);
+				const current = getQueryData<Catalog>(CATALOG_KEY);
+				if (current === undefined) return;
+				const held = current.products.find((item) => item.id === vars.updated.id);
+				// Only undo our own guess: a newer value in the cache is not ours to discard.
+				if (held === undefined || held.name !== vars.updated.name) return;
+				setQueryData<Catalog>(CATALOG_KEY, replace(current, vars.previous));
 			},
 		},
 	);
@@ -64,7 +70,7 @@ export function DetailPage(props: { id: string }) {
 		if (name.length === 0) return;
 		const updated: Product = { ...found, name };
 		setQueryData<Catalog>(CATALOG_KEY, replace(current, updated));
-		save.mutate({ updated, previous: found, previousCatalog: current });
+		save.mutate({ updated, previous: found });
 	};
 
 	return (

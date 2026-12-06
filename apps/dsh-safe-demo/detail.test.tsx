@@ -1,44 +1,22 @@
+import { catalogRoutes, pick, seeded } from "./test/catalog-network";
 import { expect, open, test } from "nsh/test";
 
-const OBJECTS = "https://api.restful-api.dev/objects";
-const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
-const SAVE_ROUTE = `PUT ${OBJECTS}/board-1`;
-const BOARD_KEY = "dsh-safe-demo:board-id";
+const products = pick(0, 3);
 
-const products = [
-	{ id: "p1", name: "Blue Dream shrimp", price: 6.5, stock: 24, category: "shrimp" },
-	{ id: "p2", name: "Java moss", price: 7.5, stock: 30, category: "plant" },
-];
-
-const board = (list: typeof products) => ({
-	id: "board-1",
-	name: "Shrimp Lover catalog",
-	data: { currency: "CAD", products: list },
-});
-
-const seeded = { [BOARD_KEY]: "board-1" };
-
-/** A stub server that remembers what a PUT wrote, so a later GET returns it. */
-const shop = (
-	mutate: (list: typeof products) => typeof products,
-	save: { status?: number } = {},
-) => {
-	let current = products;
-	return {
-		[BOARD_ROUTE]: () => ({ body: board(current), delay: 20 }),
-		[SAVE_ROUTE]: (request: { body?: string | null }) => {
-			const body = JSON.parse(request.body ?? "{}");
-			current = mutate(body.data?.products ?? current);
-			return { status: save.status ?? 200, body: board(current), delay: 2000 };
-		},
-	};
-};
+/** The shared stub server: a PUT mutates what the next GET returns. */
+const shop = (save: { status?: number } = {}) =>
+	catalogRoutes({
+		seed: products,
+		readDelay: 20,
+		saveDelay: 2000,
+		...(save.status === undefined ? {} : { save: { status: save.status } }),
+	});
 
 test("a product press keeps its name, and the edit is optimistic", async () => {
 	const app = await open("./App.tsx", {
 		clock: {},
 		storage: seeded,
-		network: shop((list) => list),
+		network: shop(),
 	});
 
 	await app.waitFor("text:Blue Dream shrimp");
@@ -63,7 +41,7 @@ test("a rejected save reverts the name and says why", async () => {
 	const app = await open("./App.tsx", {
 		clock: {},
 		storage: seeded,
-		network: shop((list) => list, { status: 500 }),
+		network: shop({ status: 500 }),
 	});
 
 	await app.waitFor("text:Blue Dream shrimp");
@@ -83,11 +61,65 @@ test("a rejected save reverts the name and says why", async () => {
 	await app.waitFor("text:Blue Dream shrimp");
 });
 
+test("a stale save says the board moved on, and the row goes back", async () => {
+	const app = await open("./App.tsx", {
+		clock: {},
+		storage: seeded,
+		network: shop({ status: 409 }),
+	});
+
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("text:Blue Dream shrimp");
+	await app.waitFor("text:CA$6.50");
+
+	await app.press("Edit name");
+	await app.clear("id:product-name");
+	await app.type("id:product-name", "Blue Dream shrimp XL");
+	await app.press("Save");
+
+	await app.waitFor("text:Someone else changed the board before this save.");
+	await app.press("Cancel");
+	await app.waitFor("text:Blue Dream shrimp");
+});
+
+test("a save lands on what the server kept, not on what the page sent", async () => {
+	const app = await open("./App.tsx", {
+		clock: {},
+		storage: seeded,
+		network: catalogRoutes({
+			seed: products,
+			readDelay: 20,
+			saveDelay: 2000,
+			transform: (list) =>
+				list.map((item) =>
+					item.name.includes("XL") ? { ...item, name: "Server kept this" } : item,
+				),
+		}),
+	});
+
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("text:Blue Dream shrimp");
+	await app.waitFor("text:CA$6.50");
+
+	await app.press("Edit name");
+	await app.clear("id:product-name");
+	await app.type("id:product-name", "Blue Dream shrimp XL");
+	await app.press("Save");
+
+	// Optimistic: the field still holds the guess while the write is in flight.
+	expect(app.value("id:product-name")).toBe("Blue Dream shrimp XL");
+
+	await app.clock?.runFor(2500);
+	await app.clock?.runFor(50);
+	// The board is read again after the save, so the screen shows the server's value, not ours.
+	await app.waitFor("text:Server kept this");
+});
+
 test("back returns to the catalog", async () => {
 	const app = await open("./App.tsx", {
 		clock: {},
 		storage: seeded,
-		network: shop((list) => list),
+		network: shop(),
 	});
 
 	await app.waitFor("text:Blue Dream shrimp");
