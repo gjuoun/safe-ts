@@ -6,6 +6,6 @@
 	"theme": "./bigface.json",
 	"capabilities": {
 		"application": true,
-		"network": { "hosts": ["jsonplaceholder.typicode.com"] }
+		"network": { "hosts": ["api.restful-api.dev"] }
 	}
 }

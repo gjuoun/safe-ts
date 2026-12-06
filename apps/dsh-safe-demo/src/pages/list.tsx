@@ -1,38 +1,35 @@
 import { List, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { nav } from "../nav";
-import { describeError, getJson } from "../query/http";
-import { POSTS_KEY, POSTS_URL, type Post, postKey, postUrl } from "../query/posts";
-import { prefetch, useQuery } from "../query/store";
+import { describeError } from "../query/http";
+import { CATALOG_KEY, type Catalog, loadCatalog, priceLabel } from "../query/shop";
+import { useQuery } from "../query/store";
 import { AsyncView } from "../ui/async-view";
+import { Badge } from "../ui/badge";
 import { AppHeader, IconButton } from "../ui/header";
 
 const rowClass =
 	"gap-1 rounded-(--radius) border border-border bg-card px-4 py-3 transition-colors duration-150 motion-reduce:transition-none active:bg-accent";
 
-/** The list screen: one cached query, a virtualized list, pull-to-refresh, a prefetch on press. */
+/** The catalog: one cached board, a virtualized list, pull-to-refresh. */
 export function ListPage() {
-	const posts = useQuery(POSTS_KEY, () => getJson<Post[]>(POSTS_URL), {
-		staleTime: 60_000,
-		persist: true,
-	});
-	const rows = () => posts.data() ?? [];
-	const refresh = () => posts.refetch();
-
-	const open = (id: number): void => {
-		prefetch(postKey(id), () => getJson<Post>(postUrl(id)), { staleTime: 60_000 });
-		nav.push({ name: "detail", id });
-	};
+	const catalog = useQuery(CATALOG_KEY, loadCatalog, { staleTime: 0, persist: true });
+	const products = (): Catalog["products"] => catalog.data()?.products ?? [];
+	const refresh = () => catalog.refetch();
 
 	return (
 		<NavPage
-			title="Posts"
+			title="Shrimp Lover"
 			header={
 				<AppHeader
-					title="Posts"
+					title="Shrimp Lover"
 					right={
 						<View class="flex-row items-center gap-1">
-							<IconButton name="plus" label="New post" onPress={() => nav.push({ name: "form" })} />
+							<IconButton
+								name="plus"
+								label="New product"
+								onPress={() => nav.push({ name: "form" })}
+							/>
 							<IconButton
 								name="settings"
 								label="Settings"
@@ -44,27 +41,44 @@ export function ListPage() {
 			}
 		>
 			<AsyncView
-				status={posts.status()}
-				errorText={describeError(posts.error())}
-				empty={posts.data() !== undefined && rows().length === 0}
-				emptyText="No posts yet"
-				loadingText="Loading posts…"
+				status={catalog.status()}
+				errorText={describeError(catalog.error())}
+				empty={catalog.data() !== undefined && products().length === 0}
+				emptyText="No products on the shelf yet"
+				loadingText="Loading the catalog…"
 				onRetry={refresh}
 			>
 				<List
-					each={rows()}
-					testID="posts"
+					each={products()}
+					testID="catalog"
 					class="flex-1"
 					contentClass="gap-3 p-4"
-					estimatedItemSize={74}
-					keyExtractor={(post) => String(post.id)}
-					refreshing={posts.isFetching()}
+					estimatedItemSize={78}
+					keyExtractor={(product) => product.id}
+					refreshing={catalog.isFetching()}
 					onRefresh={refresh}
 				>
-					{(post) => (
-						<View class={rowClass} onPress={() => open(post().id)} role="button">
-							<Text class="text-sm font-semibold text-foreground line-clamp-2">{post().title}</Text>
-							<Text class="text-xs text-muted-foreground truncate">{post().body}</Text>
+					{(product) => (
+						<View
+							class={rowClass}
+							role="button"
+							onPress={() => nav.push({ name: "detail", id: product().id })}
+						>
+							<View class="flex-row items-center justify-between gap-3">
+								<Text class="flex-1 text-sm font-semibold text-foreground truncate">
+									{product().name}
+								</Text>
+								<Text class="text-sm font-semibold text-foreground">
+									{priceLabel(product().price)}
+								</Text>
+							</View>
+							<View class="flex-row items-center gap-2">
+								<Badge
+									label={product().category === "shrimp" ? "Shrimp" : "Plant"}
+									tone={product().category === "shrimp" ? "info" : "success"}
+								/>
+								<Text class="text-xs text-muted-foreground">{`${product().stock} in stock`}</Text>
+							</View>
 						</View>
 					)}
 				</List>

@@ -1,12 +1,13 @@
 import { Safe } from "@gjuoun/safe-ts";
 
-/** Everything a request can fail with, and nothing else: the page renders both kinds the same way. */
+/** Everything a request can fail with, and nothing else: the page renders every kind the same way. */
 export type HttpError =
 	| { readonly kind: "http"; readonly url: string; readonly status: number }
-	| { readonly kind: "network"; readonly url: string; readonly message: string };
+	| { readonly kind: "network"; readonly url: string; readonly message: string }
+	| { readonly kind: "storage"; readonly message: string };
 
 /** A non-2xx answer: `fetch` resolves those, so the app turns one into a failure itself. */
-class HttpStatus extends Error {
+export class HttpStatus extends Error {
 	readonly status: number;
 
 	constructor(status: number) {
@@ -24,30 +25,39 @@ const toHttpError = (url: string, thrown: unknown): HttpError =>
 				message: thrown instanceof Error ? thrown.message : String(thrown),
 			};
 
-/** One JSON GET as a `Safe`: the request's own cancellation is the run's `Scheduler` signal. */
+/** One JSON request: throws `HttpStatus` on a non-2xx answer, the request's own error otherwise. */
+export const fetchJson = async <A>(
+	url: string,
+	init: RequestInit | undefined,
+	signal: AbortSignal,
+): Promise<A> => {
+	const response = await fetch(url, { ...init, signal });
+	if (!response.ok) throw new HttpStatus(response.status);
+	return (await response.json()) as A;
+};
+
+const jsonBody = (method: string, body: unknown): RequestInit => ({
+	method,
+	headers: { "content-type": "application/json" },
+	body: JSON.stringify(body),
+});
+
+/** One JSON GET as a `Safe`; the request's cancellation is the run's `Scheduler` signal. */
 export const getJson = <A>(url: string): Safe<A, HttpError> =>
 	Safe.call(
-		async (scheduler) => {
-			const response = await fetch(url, { signal: scheduler.signal });
-			if (!response.ok) throw new HttpStatus(response.status);
-			return (await response.json()) as A;
-		},
+		(scheduler) => fetchJson<A>(url, undefined, scheduler.signal),
 		(thrown) => toHttpError(url, thrown),
 	);
 
-/** A POST of a JSON body, the same shape as `getJson`. */
 export const postJson = <A>(url: string, body: unknown): Safe<A, HttpError> =>
 	Safe.call(
-		async (scheduler) => {
-			const response = await fetch(url, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(body),
-				signal: scheduler.signal,
-			});
-			if (!response.ok) throw new HttpStatus(response.status);
-			return (await response.json()) as A;
-		},
+		(scheduler) => fetchJson<A>(url, jsonBody("POST", body), scheduler.signal),
+		(thrown) => toHttpError(url, thrown),
+	);
+
+export const putJson = <A>(url: string, body: unknown): Safe<A, HttpError> =>
+	Safe.call(
+		(scheduler) => fetchJson<A>(url, jsonBody("PUT", body), scheduler.signal),
 		(thrown) => toHttpError(url, thrown),
 	);
 
@@ -55,5 +65,6 @@ export const postJson = <A>(url: string, body: unknown): Safe<A, HttpError> =>
 export const describeError = (error: HttpError | undefined): string => {
 	if (error === undefined) return "";
 	if (error.kind === "http") return `The server answered ${error.status}.`;
+	if (error.kind === "storage") return `The device refused to store it: ${error.message}`;
 	return `The network failed: ${error.message}`;
 };

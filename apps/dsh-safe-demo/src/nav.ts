@@ -6,7 +6,7 @@ import { createNavStack } from "nsh/base";
  */
 export type Route =
 	| { readonly name: "list" }
-	| { readonly name: "detail"; readonly id: number }
+	| { readonly name: "detail"; readonly id: string }
 	| { readonly name: "form" }
 	| { readonly name: "settings" };
 

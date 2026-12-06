@@ -1,86 +1,93 @@
 import { signal, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { nav } from "../nav";
-import { describeError, getJson, postJson } from "../query/http";
-import { POSTS_KEY, type Post, postKey, postUrl } from "../query/posts";
+import { describeError } from "../query/http";
+import {
+	CATALOG_KEY,
+	type Catalog,
+	loadCatalog,
+	type Product,
+	priceLabel,
+	saveCatalog,
+	withProduct,
+} from "../query/shop";
 import { getQueryData, invalidate, setQueryData, useQuery } from "../query/store";
 import { useMutation } from "../query/use-mutation";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { AppHeader } from "../ui/header";
 import { Icon } from "../ui/icon";
 import { Input } from "../ui/input";
 
 interface SaveVars {
-	readonly id: number;
-	readonly title: string;
-	/** What the cache held before the optimistic write, for the rollback. */
-	readonly previous: Post;
-	readonly previousRows: Post[] | undefined;
+	readonly updated: Product;
+	readonly previous: Product;
+	readonly previousCatalog: Catalog;
 }
 
-const withTitle = (rows: Post[] | undefined, id: number, title: string): Post[] =>
-	(rows ?? []).map((row) => (row.id === id ? { ...row, title } : row));
+const replace = (catalog: Catalog, product: Product): Catalog => ({
+	id: catalog.id,
+	products: catalog.products.map((item) => (item.id === product.id ? product : item)),
+});
 
-/** One post: prefetched by the press in the list, edited optimistically here. */
-export function DetailPage(props: { id: number }) {
-	const post = useQuery(postKey(props.id), () => getJson<Post>(postUrl(props.id)), {
-		staleTime: 60_000,
-	});
+/** One product: edited optimistically here, written back to the board on save. */
+export function DetailPage(props: { id: string }) {
+	const catalog = useQuery(CATALOG_KEY, loadCatalog, { staleTime: 0, persist: true });
 	const editing = signal(false);
 	const draft = signal("");
-	const original = (): string => post.data()?.title ?? "";
+	const product = (): Product | undefined =>
+		catalog.data()?.products.find((item) => item.id === props.id);
+	const original = (): string => product()?.name ?? "";
 	const dirty = (): boolean => editing() && draft() !== original();
 
 	const save = useMutation(
-		(vars: SaveVars) => postJson<Post>(postUrl(vars.id), { title: vars.title }),
+		(vars: SaveVars) => {
+			const current = getQueryData<Catalog>(CATALOG_KEY);
+			const base = current ?? vars.previousCatalog;
+			return saveCatalog(replace(base, vars.updated));
+		},
 		{
-			onSuccess: (updated, vars) => {
+			onSuccess: (next) => {
 				editing.set(false);
-				setQueryData<Post>(postKey(vars.id), { ...updated, title: vars.title });
-				invalidate(POSTS_KEY);
+				setQueryData<Catalog>(CATALOG_KEY, next);
 			},
 			onError: (_error, vars) => {
-				setQueryData<Post>(postKey(vars.id), vars.previous);
-				if (vars.previousRows !== undefined) {
-					setQueryData<Post[]>(POSTS_KEY, vars.previousRows);
-				}
+				setQueryData<Catalog>(CATALOG_KEY, vars.previousCatalog);
 			},
 		},
 	);
 
-	const startEdit = (): void => {
-		draft.set(original());
-		editing.set(true);
-	};
-
 	const submit = (): void => {
-		const previous = getQueryData<Post>(postKey(props.id));
-		if (previous === undefined) return;
-		const previousRows = getQueryData<Post[]>(POSTS_KEY);
-		const title = draft();
-		const id = props.id;
-		setQueryData<Post>(postKey(id), { ...previous, title });
-		setQueryData<Post[]>(POSTS_KEY, (rows) => withTitle(rows ?? previousRows, id, title));
-		save.mutate({ id, title, previous, previousRows });
+		const current = getQueryData<Catalog>(CATALOG_KEY);
+		const found = product();
+		if (current === undefined || found === undefined) return;
+		const name = draft().trim();
+		if (name.length === 0) return;
+		const updated: Product = { ...found, name };
+		setQueryData<Catalog>(CATALOG_KEY, replace(current, updated));
+		save.mutate({ updated, previous: found, previousCatalog: current });
 	};
 
 	return (
 		<NavPage
-			title={`Post ${props.id}`}
+			title={original()}
 			popOnBack={!dirty()}
 			header={
 				<AppHeader
-					title={`Post ${props.id}`}
+					title={original()}
 					back
 					onBack={() => nav.pop()}
 					right={
 						<Button
-							label={editing() ? "Cancel" : "Edit title"}
+							label={editing() ? "Cancel" : "Edit name"}
 							size="sm"
 							variant="link"
 							onPress={() => {
 								if (editing()) editing.set(false);
-								else startEdit();
+								else {
+									draft.set(original());
+									editing.set(true);
+								}
 							}}
 						/>
 					}
@@ -88,24 +95,26 @@ export function DetailPage(props: { id: number }) {
 			}
 		>
 			<View class="flex-1 bg-background">
-				<If when={post.status() === "loading" || post.status() === "idle"}>
+				<If when={catalog.status() === "loading" || catalog.status() === "idle"}>
 					<View class="flex-1 items-center justify-center p-6">
-						<Text class="text-sm text-muted-foreground">Loading the post…</Text>
+						<Text class="text-sm text-muted-foreground">Loading the product…</Text>
 					</View>
 				</If>
-				<If when={post.status() === "error"}>
+				<If when={catalog.status() === "error"}>
 					<View class="flex-1 items-center justify-center gap-3 p-6">
 						<Icon name="alert" size="lg" tone="danger" />
-						<Text class="text-sm text-destructive text-center">{describeError(post.error())}</Text>
-						<Button label="Retry" size="sm" variant="outline" onPress={() => post.refetch()} />
+						<Text class="text-sm text-destructive text-center">
+							{describeError(catalog.error())}
+						</Text>
+						<Button label="Retry" size="sm" variant="outline" onPress={() => catalog.refetch()} />
 					</View>
 				</If>
-				<If when={post.status() === "success"}>
+				<If when={catalog.status() === "success"}>
 					<View class="gap-4 p-4">
 						<If when={editing()}>
 							<Input
-								testID="title"
-								accessibilityLabel="Title"
+								testID="product-name"
+								accessibilityLabel="Product name"
 								value={draft()}
 								onChange={(event) => draft.set(event.value)}
 								onSubmit={() => submit()}
@@ -114,7 +123,16 @@ export function DetailPage(props: { id: number }) {
 						<If when={!editing()}>
 							<Text class="text-2xl font-semibold text-foreground">{original()}</Text>
 						</If>
-						<Text class="text-base text-foreground">{post.data()?.body ?? ""}</Text>
+						<View class="flex-row items-center gap-3">
+							<Text class="text-base text-foreground">{priceLabel(product()?.price ?? 0)}</Text>
+							<Badge
+								label={product()?.category === "shrimp" ? "Shrimp" : "Plant"}
+								tone={product()?.category === "shrimp" ? "info" : "success"}
+							/>
+							<Text class="text-sm text-muted-foreground">
+								{`${product()?.stock ?? 0} in stock`}
+							</Text>
+						</View>
 						<If when={editing()}>
 							<View class="flex-row items-center gap-3">
 								<Button
@@ -122,6 +140,12 @@ export function DetailPage(props: { id: number }) {
 									size="sm"
 									disabled={save.pending() || draft().trim().length === 0}
 									onPress={() => submit()}
+								/>
+								<Button
+									label="Revert"
+									size="sm"
+									variant="outline"
+									onPress={() => draft.set(original())}
 								/>
 							</View>
 						</If>
