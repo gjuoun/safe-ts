@@ -3,7 +3,6 @@ import { expect, open, test } from "nsh/test";
 const OBJECTS = "https://api.restful-api.dev/objects";
 const BOARD_ROUTE = `GET ${OBJECTS}/board-1`;
 const SAVE_ROUTE = `PUT ${OBJECTS}/board-1`;
-const CATALOG_KEY = `q:${JSON.stringify(["catalog"])}`;
 const BOARD_KEY = "dsh-safe-demo:board-id";
 
 const products = [

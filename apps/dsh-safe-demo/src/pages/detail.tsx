@@ -9,9 +9,8 @@ import {
 	type Product,
 	priceLabel,
 	saveCatalog,
-	withProduct,
 } from "../query/shop";
-import { getQueryData, invalidate, setQueryData, useQuery } from "../query/store";
+import { getQueryData, setQueryData, useQuery } from "../query/store";
 import { useMutation } from "../query/use-mutation";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";

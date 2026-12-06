@@ -52,7 +52,9 @@ const draftStock = signal("10");
 
 /** A new product: name and price validated on blur, the whole board written back on submit. */
 export function FormPage() {
+	// The board has to be loaded before a product can join it.
 	const catalog = useQuery(CATALOG_KEY, loadCatalog, { staleTime: 0, persist: true });
+	const ready = (): boolean => catalog.data() !== undefined;
 	const nameCheck = useSafe(() => validateName(draftName()), { auto: false });
 	const priceCheck = useSafe(() => validatePrice(draftPrice()), { auto: false });
 
@@ -161,7 +163,7 @@ export function FormPage() {
 
 				<Button
 					label={save.pending() ? "Publishing…" : "Add to catalog"}
-					disabled={save.pending()}
+					disabled={save.pending() || !ready()}
 					onPress={() => publish()}
 				/>
 			</View>
