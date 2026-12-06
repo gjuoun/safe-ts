@@ -1,0 +1,8 @@
+{
+	"name": "01-hello",
+	"id": "com.example.01hello",
+	"version": "1.0.0",
+	"build": 1,
+	"theme": "./bigface.json",
+	"appearance": "light"
+}

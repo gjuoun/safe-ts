@@ -1,0 +1,10 @@
+{
+	"private": true,
+	"devDependencies": {
+		"tailwindcss": "^4"
+	},
+	"dependencies": {
+		"@gjuoun/safe-ts": "file:../../packages/safe-ts",
+		"tailwind-variants": "^4.1.0"
+	}
+}
