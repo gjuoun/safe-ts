@@ -1,5 +1,5 @@
 import { open, test } from "nsh/test";
-import { catalogRoutes, pick, seeded } from "./test/catalog-network";
+import { catalogRoutes, pick, seeded } from "./catalog-network";
 
 const routes = () => catalogRoutes({ seed: pick(0, 1, 3, 4) });
 
@@ -27,7 +27,7 @@ const schemes = ["light", "dark"] as const;
 
 for (const scheme of schemes) {
 	test(`visual — four screens in ${scheme}`, async () => {
-		const app = await open("./App.tsx", {
+		const app = await open("../App.tsx", {
 			clock: {},
 			colorScheme: scheme,
 			width: 420,

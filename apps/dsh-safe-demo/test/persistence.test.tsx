@@ -1,12 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import {
-	BOARD_ID,
-	BOARD_KEY,
-	CATALOG_KEY,
-	catalogRoutes,
-	pick,
-	seeded,
-} from "./test/catalog-network";
+import { BOARD_ID, BOARD_KEY, CATALOG_KEY, catalogRoutes, pick, seeded } from "./catalog-network";
 
 const products = pick(0, 3);
 
@@ -14,7 +7,7 @@ const storedEnvelope = (app: Awaited<ReturnType<typeof open>>): Record<string, u
 	JSON.parse(String(app.storage()[CATALOG_KEY]));
 
 test("persistence: a v1 envelope is restored, then rewritten as v2", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: {
 			[BOARD_KEY]: BOARD_ID,
@@ -37,7 +30,7 @@ test("persistence: a v1 envelope is restored, then rewritten as v2", async () =>
 });
 
 test("persistence: an unreadable envelope is ignored and the network answers", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: { ...seeded, [CATALOG_KEY]: "not json at all" },
 		network: catalogRoutes({ seed: products, readDelay: 20 }),
@@ -49,7 +42,7 @@ test("persistence: an unreadable envelope is ignored and the network answers", a
 });
 
 test("persistence: an envelope from a newer schema is ignored", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: {
 			...seeded,

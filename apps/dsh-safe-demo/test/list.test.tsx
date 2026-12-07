@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
-import { createFakeShop } from "./src/query/catalog/fake-shop";
-import { SEED_PRODUCTS } from "./src/query/catalog/seed";
+import { createFakeShop } from "../src/query/catalog/fake-shop";
+import { SEED_PRODUCTS } from "../src/query/catalog/seed";
 import {
 	BOARD_ID,
 	BOARD_KEY,
@@ -11,12 +11,12 @@ import {
 	OBJECTS,
 	pick,
 	seeded,
-} from "./test/catalog-network";
+} from "./catalog-network";
 
 const products = pick(0, 3);
 
 test("the catalog loads once, and a pull refreshes it", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: catalogRoutes({ seed: products, readDelay: 40 }),
@@ -31,7 +31,7 @@ test("the catalog loads once, and a pull refreshes it", async () => {
 });
 
 test("a new install creates its board, remembers the id, then reads it", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		network: catalogRoutes({ seed: products, readDelay: 20 }),
 	});
@@ -43,7 +43,7 @@ test("a new install creates its board, remembers the id, then reads it", async (
 });
 
 test("a failed load shows the error and Retry asks again", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: { [BOARD_ROUTE]: { error: "offline" } },
@@ -58,7 +58,7 @@ test("a stored board id the server no longer has is replaced, not shown as an er
 	const shop = createFakeShop(SEED_PRODUCTS);
 	const board = shop.create({ data: { products: [...SEED_PRODUCTS] } });
 
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: { [BOARD_KEY]: "board-gone" },
 		network: {
@@ -74,7 +74,7 @@ test("a stored board id the server no longer has is replaced, not shown as an er
 });
 
 test("an empty board shows the empty state", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: catalogRoutes({ seed: [] }),
@@ -84,7 +84,7 @@ test("an empty board shows the empty state", async () => {
 });
 
 test("a stored catalog paints before the delayed refetch lands", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: {
 			[BOARD_KEY]: BOARD_ID,

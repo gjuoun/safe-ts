@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { catalogRoutes, pick, seeded } from "./test/catalog-network";
+import { catalogRoutes, pick, seeded } from "./catalog-network";
 
 const products = pick(0, 3);
 
@@ -13,7 +13,7 @@ const shop = (save: { status?: number } = {}) =>
 	});
 
 test("a product press keeps its name, and the edit is optimistic", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: shop(),
@@ -38,7 +38,7 @@ test("a product press keeps its name, and the edit is optimistic", async () => {
 });
 
 test("a rejected save reverts the name and says why", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: shop({ status: 500 }),
@@ -62,7 +62,7 @@ test("a rejected save reverts the name and says why", async () => {
 });
 
 test("a stale save says the board moved on, and the row goes back", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: shop({ status: 409 }),
@@ -83,7 +83,7 @@ test("a stale save says the board moved on, and the row goes back", async () => 
 });
 
 test("a save lands on what the server kept, not on what the page sent", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: catalogRoutes({
@@ -116,7 +116,7 @@ test("a save lands on what the server kept, not on what the page sent", async ()
 });
 
 test("back returns to the catalog", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: shop(),

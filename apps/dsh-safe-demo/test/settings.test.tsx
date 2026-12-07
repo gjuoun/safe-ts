@@ -12,7 +12,7 @@ const toSettings = async (app: {
 };
 
 test("choosing Dark stores the appearance", async () => {
-	const app = await open("./App.tsx");
+	const app = await open("../App.tsx");
 	await toSettings(app);
 
 	await app.press("label:Appearance");
@@ -22,7 +22,7 @@ test("choosing Dark stores the appearance", async () => {
 });
 
 test("the counter persists each press", async () => {
-	const app = await open("./App.tsx");
+	const app = await open("../App.tsx");
 	await toSettings(app);
 
 	await app.press("Increment");
@@ -35,7 +35,7 @@ test("the counter persists each press", async () => {
 });
 
 test("a stored counter is restored on launch", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		storage: { [STORED_COUNT]: "7", [STORED_APPEARANCE]: "dark" },
 	});
 	await toSettings(app);

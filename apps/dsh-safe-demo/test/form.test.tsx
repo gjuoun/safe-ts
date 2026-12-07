@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { catalogRoutes, pick, seeded } from "./test/catalog-network";
+import { catalogRoutes, pick, seeded } from "./catalog-network";
 
 /** The shared stub server: a PUT mutates what the catalog refetch returns. */
 const shop = (save: { status?: number } = {}) =>
@@ -10,7 +10,7 @@ const shop = (save: { status?: number } = {}) =>
 	});
 
 test("a field validates on blur", async () => {
-	const app = await open("./App.tsx", { clock: {}, storage: seeded, network: shop() });
+	const app = await open("../App.tsx", { clock: {}, storage: seeded, network: shop() });
 
 	await app.waitFor("text:Blue Dream shrimp");
 	await app.press("label:New product");
@@ -32,7 +32,7 @@ test("a field validates on blur", async () => {
 });
 
 test("a rejected publish keeps the draft and says why", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		clock: {},
 		storage: seeded,
 		network: shop({ status: 422 }),
@@ -51,7 +51,7 @@ test("a rejected publish keeps the draft and says why", async () => {
 });
 
 test("a published product is on the shelf after the refetch", async () => {
-	const app = await open("./App.tsx", { clock: {}, storage: seeded, network: shop() });
+	const app = await open("../App.tsx", { clock: {}, storage: seeded, network: shop() });
 
 	await app.waitFor("text:Blue Dream shrimp");
 	await app.press("label:New product");

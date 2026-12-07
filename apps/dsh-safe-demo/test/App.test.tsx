@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { catalogRoutes, pick, seeded } from "./test/catalog-network";
+import { catalogRoutes, pick, seeded } from "./catalog-network";
 
 interface TreeNode {
 	readonly role?: string | null;
@@ -17,7 +17,7 @@ const namesIn = (node: TreeNode | null, role: string, into: string[] = []): stri
 const routes = () => catalogRoutes({ seed: pick(0, 3) });
 
 test("the shell opens on the catalog and reaches settings", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		storage: seeded,
 		network: routes(),
 	});
@@ -32,7 +32,7 @@ test("the shell opens on the catalog and reaches settings", async () => {
 });
 
 test("every action carries a role and a name", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		storage: seeded,
 		network: routes(),
 	});
@@ -45,7 +45,7 @@ test("every action carries a role and a name", async () => {
 });
 
 test("the appearance select closes on Escape", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		platform: "macos",
 		storage: seeded,
 		network: routes(),
@@ -60,7 +60,7 @@ test("the appearance select closes on Escape", async () => {
 });
 
 test("reduced motion still navigates", async () => {
-	const app = await open("./App.tsx", {
+	const app = await open("../App.tsx", {
 		reducedMotion: true,
 		storage: seeded,
 		network: routes(),

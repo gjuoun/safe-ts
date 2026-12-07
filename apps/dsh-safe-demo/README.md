@@ -87,6 +87,7 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 | `DESIGN.md` | 设计标准、motion token、每个屏的 motion inventory（写代码之前先写） |
 | `bigface.json` | 主题：32 个 shadcn role + 14 个 `theme-*` |
 | `class-probe.tsx` / `tailwind.css` | 生成物：变体类名探针、编辑器镜像 |
+| `test/` | 页面级测试与它们的桩服务（`catalog-network.ts`），一个文件对应一个屏；单元测试留在源码旁，`nsh test` 递归跑 `*.test.tsx` |
 
 ## 三条纪律
 

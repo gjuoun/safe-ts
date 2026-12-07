@@ -23,7 +23,7 @@ signal 变了直接改对应的原生 view 属性。没有虚拟 DOM，没有 re
 | 文件 | 作用 |
 |---|---|
 | `App.tsx` | 入口模块，`mount` 渲染 |
-| `App.test.tsx` | `nsh test` 的用例 |
+| `test/App.test.tsx` | `nsh test` 的用例（测试都在 `test/`） |
 | `nsh.json` | name / id / version / build，打包元数据 |
 | `tsconfig.json` | extends `.nsh/tsconfig.json`，把 `nsh` 解析到 `.nsh/types` |
 | `.nsh/types/` | 自动生成的声明，编辑器补全靠它（`.gitignore` 里） |
@@ -75,4 +75,4 @@ mount(App);
 1. 把 `signal(0)` 改成 `signal(100)`，看窗口里数字变化（保存即热更新，不用重跑）。
 2. 加一个按钮把计数清零。
 3. 把 `text-3xl` 改成 `text-6xl`，观察 `nsh test` 还过不过（`app.texts()` 只读文字，样式不影响）。
-4. 改 `App.test.tsx`，加一条断言：点 3 次后是 "3"。
+4. 改 `test/App.test.tsx`，加一条断言：点 3 次后是 "3"。

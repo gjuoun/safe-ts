@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { BOARD_KEY, OBJECTS } from "./test/catalog-network";
+import { BOARD_KEY, OBJECTS } from "./catalog-network";
 
 const target = process.env.DSH_CATALOG_BASE;
 const againstMock = target !== undefined && target.startsWith("http://127.0.0.1");
@@ -15,7 +15,7 @@ test("live: the real adapter creates and reads the board on the mock backend", a
 		return;
 	}
 
-	const app = await open("./App.tsx", { network: "live" });
+	const app = await open("../App.tsx", { network: "live" });
 	await app.waitFor("text:Blue Dream shrimp");
 
 	const requests = app.requests();
