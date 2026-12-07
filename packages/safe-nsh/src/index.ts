@@ -1,3 +1,10 @@
+/**
+ * The NSH binding of safe-ts: a `Mount` painted as a host signal, and nothing else.
+ *
+ * `nsh` comes from the app that imports this package — the host provides `signal`, `effect` and
+ * `cleanup`, plus `task`'s cancellation from the core. The public types below never mention a
+ * host type: only `Safe` and `Mount`, so a consumer's declarations stay resolvable.
+ */
 import type { Mount } from "@gjuoun/safe-ts";
 import { type Safe, task } from "@gjuoun/safe-ts";
 import { cleanup, effect, signal } from "nsh";

@@ -81,7 +81,7 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 | `src/lib/messages.ts` | 失败到一句话的映射（页面唯一读的地方） |
 | `src/query/store.ts` | 缓存级桥：条目 = key + `signal<QueryState>` + safe-ts `task` + 订阅计数 + GC |
 | `src/query/use-mutation.ts` | 一次 `Safe` 程序的 pending / error / success |
-| `src/lib/safe.tsx` | 组件级桥：`useSafe(build, { auto })`、`useSafeT(program, onSettled)`、`checkState` |
+| `packages/safe-nsh` | 组件级桥（独立包 `@gjuoun/safe-nsh`，源码消费）：`useSafe(build, { auto })`、`useSafeT(program, onSettled)`、`checkState` |
 | `src/store/settings.tsx` | `context()` 提供的外观与计数，经 `persist` 持久化 + `change` 同步 |
 | `src/ui/` | 应用的样式层：`*.tv.ts` 变体表 + 薄组件，只用主题 token；图标只经 `icon.tsx` |
 | `DESIGN.md` | 设计标准、motion token、每个屏的 motion inventory（写代码之前先写） |
@@ -92,7 +92,7 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 ## 三条纪律
 
 1. **视图文件不 import `@gjuoun/safe-ts`；逻辑文件不 import `nsh`。** 认识两边的只有三处桥：
-   `src/lib/safe.tsx`（组件级）、`src/query/store.ts`（缓存级），以及
+   `@gjuoun/safe-nsh`（组件级，`packages/safe-nsh`）、`src/query/store.ts`（缓存级），以及
    `src/query/catalog/*-adapter.ts`（传输级：`fetch` + `Safe`；页面永远看不到它）。
 2. **一个 `useSafe` = 一段可独立开始 / 取消 / 重试的程序**；页面草稿是页面自己的 signal。
 3. **一次提交 = 一个 `Safe.try` generator**（`useSafeT` + `onSettled`）：校验与写入都在生成器里

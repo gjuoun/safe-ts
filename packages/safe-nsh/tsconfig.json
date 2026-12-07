@@ -1,0 +1,15 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"jsx": "preserve",
+		"jsxImportSource": "nsh",
+		"types": [],
+		"paths": {
+			"@gjuoun/safe-ts": ["../safe-ts/src/index.ts"],
+			"nsh": ["../../apps/dsh-safe-demo/.nsh/types/nsh/index.d.ts"],
+			"nsh/*": ["../../apps/dsh-safe-demo/.nsh/types/nsh/*.d.ts"],
+			"*": ["../../apps/dsh-safe-demo/.nsh/types/*.d.ts"]
+		}
+	},
+	"include": ["src"]
+}

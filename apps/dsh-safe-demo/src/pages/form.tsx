@@ -1,8 +1,8 @@
+import { checkState, useSafe, useSafeT } from "@gjuoun/safe-nsh";
 import { Safe as S, type Safe } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage, type SelectItem } from "nsh/base";
 import { describeError } from "../lib/messages";
-import { checkState, useSafe, useSafeT } from "../lib/safe";
 import { nav } from "../nav";
 import { catalogQuery } from "../query/catalog/query";
 import { catalogRepository } from "../query/catalog/repository";

@@ -4,6 +4,7 @@
 		"tailwindcss": "^4"
 	},
 	"dependencies": {
+		"@gjuoun/safe-nsh": "file:../../packages/safe-nsh",
 		"@gjuoun/safe-ts": "file:../../packages/safe-ts",
 		"tailwind-variants": "^4.1.0"
 	}

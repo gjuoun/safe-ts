@@ -4,6 +4,7 @@
   "workspaces": {
     "": {
       "dependencies": {
+        "@gjuoun/safe-nsh": "file:../../packages/safe-nsh",
         "@gjuoun/safe-ts": "file:../../packages/safe-ts",
         "tailwind-variants": "^4.1.0",
       },
@@ -13,6 +14,8 @@
     },
   },
   "packages": {
+    "@gjuoun/safe-nsh": ["@gjuoun/safe-nsh@file:../../packages/safe-nsh", { "peerDependencies": { "@gjuoun/safe-ts": "^0.3.1" } }],
+
     "@gjuoun/safe-ts": ["@gjuoun/safe-ts@file:../../packages/safe-ts", { "devDependencies": { "@types/bun": "latest", "dts-bundle-generator": "10", "typescript": "5.9.3" } }],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
