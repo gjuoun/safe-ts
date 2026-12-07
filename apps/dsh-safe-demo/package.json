@@ -1,11 +1,12 @@
 {
+	"name": "dsh-safe-demo",
 	"private": true,
 	"devDependencies": {
 		"tailwindcss": "^4"
 	},
 	"dependencies": {
-		"@gjuoun/safe-nsh": "file:../../packages/safe-nsh",
-		"@gjuoun/safe-ts": "file:../../packages/safe-ts",
+		"@gjuoun/safe-nsh": "workspace:*",
+		"@gjuoun/safe-ts": "workspace:*",
 		"tailwind-variants": "^4.1.0"
 	}
 }

@@ -19,7 +19,7 @@
 		"@gjuoun/safe-ts": "^0.3.1"
 	},
 	"devDependencies": {
-		"@gjuoun/safe-ts": "file:../safe-ts"
+		"@gjuoun/safe-ts": "workspace:*"
 	},
 	"license": "MIT"
 }

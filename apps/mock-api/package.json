@@ -9,7 +9,7 @@
 		"check": "bun run typecheck && bun run test"
 	},
 	"dependencies": {
-		"@gjuoun/safe-ts": "file:../../packages/safe-ts",
+		"@gjuoun/safe-ts": "workspace:*",
 		"hono": "^4.13.23"
 	},
 	"devDependencies": {
