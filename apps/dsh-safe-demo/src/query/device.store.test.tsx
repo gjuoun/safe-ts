@@ -1,6 +1,6 @@
 import type { StorageModule } from "nsh";
 import { expect, test } from "nsh/test";
-import { DeviceStore, type ReadOutcome } from "./device.store";
+import { createDeviceStore, type DeviceStore, type ReadOutcome } from "./device.store";
 
 interface FakeOptions {
 	readonly failRead?: boolean;
@@ -44,7 +44,7 @@ const fakeStorage = (initial: Record<string, string> = {}, options: FakeOptions 
 const board = { id: "board-1", count: 2 };
 
 const storeOver = (fake: ReturnType<typeof fakeStorage>): DeviceStore =>
-	new DeviceStore({ storage: fake.storage, namespace: "dsh-safe-demo", schema: 2 });
+	createDeviceStore({ storage: fake.storage, namespace: "dsh-safe-demo", schema: 2 });
 
 const settle = async (): Promise<void> => {
 	await Promise.resolve();

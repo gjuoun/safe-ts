@@ -2,6 +2,7 @@ import type { Mount, Outcome, Safe, Task } from "@gjuoun/safe-ts";
 import { task } from "@gjuoun/safe-ts";
 import { cleanup, type Signal, signal } from "nsh";
 import { device } from "./device";
+import type { DeviceStore } from "./device.store";
 import type { QueryKey } from "./key";
 
 export type { QueryKey };
@@ -41,132 +42,6 @@ interface Entry<A, E> {
 	restore: Promise<void> | undefined;
 }
 
-const entries = new Map<string, Entry<never, never>>();
-
-const hash = (key: QueryKey): string => JSON.stringify(key);
-
-const matches = (key: QueryKey, prefix: QueryKey | undefined): boolean =>
-	prefix === undefined || prefix.every((part, index) => key[index] === part);
-
-const idle = <A, E>(): QueryState<A, E> => ({
-	status: "idle",
-	data: undefined,
-	error: undefined,
-	updatedAt: 0,
-});
-
-const statusOf = <A, E>(mount: Mount<A, E>, hasData: boolean): QueryStatus => {
-	switch (mount._tag) {
-		case "success":
-			return "success";
-		case "fail":
-		case "die":
-			return "error";
-		case "pending":
-			return hasData ? "success" : "loading";
-		default:
-			return hasData ? "success" : "idle";
-	}
-};
-
-const settledOf = <A, E>(mount: Mount<A, E>): Outcome<A, E> | undefined =>
-	mount._tag === "success" || mount._tag === "fail" || mount._tag === "die" ? mount : undefined;
-
-const dataOf = <A, E>(mount: Mount<A, E>, previous: A | undefined): A | undefined => {
-	if (mount._tag === "success") return mount.value;
-	if (mount._tag === "pending" && mount.previous?._tag === "success") return mount.previous.value;
-	return previous;
-};
-
-const errorOf = <A, E>(mount: Mount<A, E>): E | undefined => {
-	if (mount._tag === "fail") return mount.error;
-	if (mount._tag === "pending" && mount.previous?._tag === "fail") return mount.previous.error;
-	return undefined;
-};
-
-const emplace = <A, E>(
-	key: QueryKey,
-	run: () => Safe<A, E>,
-	options: QueryOptions,
-): Entry<A, E> => {
-	const id = hash(key);
-	const found = entries.get(id) as Entry<A, E> | undefined;
-	if (found !== undefined) return found;
-
-	const program = () => run();
-	const source = task(() => program());
-	const state = signal<QueryState<A, E>>(idle<A, E>());
-	const entry: Entry<A, E> = {
-		key,
-		id,
-		run,
-		source,
-		state,
-		subs: 0,
-		settledAt: 0,
-		gc: undefined,
-		persist: options.persist === true,
-		restore: undefined,
-	};
-
-	// The entry owns its subscription: `prefetch` loads with no reader, and a page reads the signal.
-	source.subscribe((mount) => {
-		const current = state();
-		const settled = settledOf(mount);
-		if (settled !== undefined) entry.settledAt = Date.now();
-		const next: QueryState<A, E> = {
-			status: statusOf(mount, current.data !== undefined),
-			data: dataOf(mount, current.data),
-			error: errorOf(mount),
-			updatedAt: settled !== undefined ? entry.settledAt : current.updatedAt,
-		};
-		state.set(next);
-		if (settled?._tag === "success" && entry.persist) {
-			device.write(id, settled.value, entry.settledAt);
-		}
-	});
-
-	if (entry.persist) {
-		entry.restore = device.read<A>(id).then((outcome) => {
-			entry.restore = undefined;
-			if (outcome.status !== "hit") return;
-			const restored = outcome.entry;
-			const current = state();
-			if (current.data !== undefined || current.status === "error") return;
-			entry.settledAt = restored.updatedAt;
-			state.set({
-				status: "success",
-				data: restored.data,
-				error: undefined,
-				updatedAt: restored.updatedAt,
-			});
-		});
-	}
-
-	entries.set(id, entry as unknown as Entry<never, never>);
-	return entry;
-};
-
-const isFresh = <A, E>(entry: Entry<A, E>, options: QueryOptions): boolean => {
-	const stale = options.staleTime ?? DEFAULT_STALE;
-	return entry.settledAt !== 0 && Date.now() - entry.settledAt < stale;
-};
-
-/**
- * Loads when the entry is stale and nothing is in flight. A persisted entry waits for its
- * restore first, so a relaunch paints from storage instead of racing a request against it.
- */
-const ensureLoaded = <A, E>(entry: Entry<A, E>, options: QueryOptions): void => {
-	if (entry.source.peek()._tag === "pending") return;
-	const pendingRestore = entry.restore;
-	if (pendingRestore !== undefined) {
-		void pendingRestore.then(() => ensureLoaded(entry, options));
-		return;
-	}
-	if (isFresh(entry, options)) return;
-	entry.source.call();
-};
-
 /** One cached value for `key`, loaded at most once at a time and shared by every reader. */
 export interface Query<A, E> {
 	get(): QueryState<A, E>;
@@ -184,110 +59,274 @@ export interface QuerySpec<A, E> extends QueryOptions {
 	readonly run: () => Safe<A, E>;
 }
 
-const useQueryEntry = <A, E>(
-	key: QueryKey,
-	run: () => Safe<A, E>,
-	options?: QueryOptions,
-): Query<A, E> => {
-	const settings = options ?? {};
-	const entry = emplace(key, run, settings);
+export interface QueryStoreOptions {
+	/** Injected: the cache writes through the device layer, it never names `Storage` itself. */
+	readonly device: DeviceStore;
+}
 
-	entry.subs += 1;
-	if (entry.gc !== undefined) {
-		clearTimeout(entry.gc);
-		entry.gc = undefined;
-	}
-	ensureLoaded(entry, settings);
+/** Registered, so two copies of this module still agree on identity. */
+export const QUERY_STORE_TAG = Symbol.for("dsh.QueryStore");
 
-	// The page mounts once: this runs when its owner goes away.
-	cleanup(() => {
-		entry.subs -= 1;
-		if (entry.subs > 0) return;
-		const gcTime = options?.gcTime ?? DEFAULT_GC;
-		entry.gc = setTimeout(() => {
-			if (entry.subs !== 0) return;
-			entries.delete(entry.id);
-			if (entry.persist) device.remove(entry.id);
-		}, gcTime);
+/** The cache as one value: every entry, every operation, one tag. */
+export interface QueryStore {
+	readonly _tag: symbol;
+	useQuery<A, E>(spec: QuerySpec<A, E>): Query<A, E>;
+	useQuery<A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions): Query<A, E>;
+	/** Marks every entry under `prefix` (all of them without one) stale and reloads the ones in use. */
+	invalidate(prefix?: QueryKey): void;
+	/** Loads `key` without a reader, so the page that needs it next paints without a spinner. */
+	prefetch<A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions): void;
+	/** Reads a cached value without subscribing (the optimistic path's previous value). */
+	getQueryData<A>(key: QueryKey): A | undefined;
+	/** Writes a value into the cache (an optimistic update); the next load overwrites it. */
+	setQueryData<A>(key: QueryKey, update: A | ((previous: A | undefined) => A)): void;
+	/** Drops a cached entry entirely (a delete, or a key that no longer applies). */
+	removeQuery(key: QueryKey): void;
+	/** How many entries the cache holds now (the tests' window into it). */
+	count(): number;
+}
+
+/**
+ * The cache factory: the entry map, the load-once guarantee and the reader count are captured
+ * here, so a second cache (a test's, a second window's) is a second call, not a second module.
+ */
+export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
+	const entries = new Map<string, Entry<never, never>>();
+
+	const hash = (key: QueryKey): string => JSON.stringify(key);
+
+	const matches = (key: QueryKey, prefix: QueryKey | undefined): boolean =>
+		prefix === undefined || prefix.every((part, index) => key[index] === part);
+
+	const idle = <A, E>(): QueryState<A, E> => ({
+		status: "idle",
+		data: undefined,
+		error: undefined,
+		updatedAt: 0,
 	});
 
-	const read = (): QueryState<A, E> => entry.state();
+	const statusOf = <A, E>(mount: Mount<A, E>, hasData: boolean): QueryStatus => {
+		switch (mount._tag) {
+			case "success":
+				return "success";
+			case "fail":
+			case "die":
+				return "error";
+			case "pending":
+				return hasData ? "success" : "loading";
+			default:
+				return hasData ? "success" : "idle";
+		}
+	};
+
+	const settledOf = <A, E>(mount: Mount<A, E>): Outcome<A, E> | undefined =>
+		mount._tag === "success" || mount._tag === "fail" || mount._tag === "die" ? mount : undefined;
+
+	const dataOf = <A, E>(mount: Mount<A, E>, previous: A | undefined): A | undefined => {
+		if (mount._tag === "success") return mount.value;
+		if (mount._tag === "pending" && mount.previous?._tag === "success") return mount.previous.value;
+		return previous;
+	};
+
+	const errorOf = <A, E>(mount: Mount<A, E>): E | undefined => {
+		if (mount._tag === "fail") return mount.error;
+		if (mount._tag === "pending" && mount.previous?._tag === "fail") return mount.previous.error;
+		return undefined;
+	};
+
+	const emplace = <A, E>(
+		key: QueryKey,
+		run: () => Safe<A, E>,
+		options: QueryOptions,
+	): Entry<A, E> => {
+		const id = hash(key);
+		const found = entries.get(id) as Entry<A, E> | undefined;
+		if (found !== undefined) return found;
+
+		const program = () => run();
+		const source = task(() => program());
+		const state = signal<QueryState<A, E>>(idle<A, E>());
+		const entry: Entry<A, E> = {
+			key,
+			id,
+			run,
+			source,
+			state,
+			subs: 0,
+			settledAt: 0,
+			gc: undefined,
+			persist: options.persist === true,
+			restore: undefined,
+		};
+
+		// The entry owns its subscription: `prefetch` loads with no reader, and a page reads the signal.
+		source.subscribe((mount) => {
+			const current = state();
+			const settled = settledOf(mount);
+			if (settled !== undefined) entry.settledAt = Date.now();
+			const next: QueryState<A, E> = {
+				status: statusOf(mount, current.data !== undefined),
+				data: dataOf(mount, current.data),
+				error: errorOf(mount),
+				updatedAt: settled !== undefined ? entry.settledAt : current.updatedAt,
+			};
+			state.set(next);
+			if (settled?._tag === "success" && entry.persist) {
+				deps.device.write(id, settled.value, entry.settledAt);
+			}
+		});
+
+		if (entry.persist) {
+			entry.restore = deps.device.read<A>(id).then((outcome) => {
+				entry.restore = undefined;
+				if (outcome.status !== "hit") return;
+				const restored = outcome.entry;
+				const current = state();
+				if (current.data !== undefined || current.status === "error") return;
+				entry.settledAt = restored.updatedAt;
+				state.set({
+					status: "success",
+					data: restored.data,
+					error: undefined,
+					updatedAt: restored.updatedAt,
+				});
+			});
+		}
+
+		entries.set(id, entry as unknown as Entry<never, never>);
+		return entry;
+	};
+
+	const isFresh = <A, E>(entry: Entry<A, E>, options: QueryOptions): boolean => {
+		const stale = options.staleTime ?? DEFAULT_STALE;
+		return entry.settledAt !== 0 && Date.now() - entry.settledAt < stale;
+	};
+
+	/**
+	 * Loads when the entry is stale and nothing is in flight. A persisted entry waits for its
+	 * restore first, so a relaunch paints from storage instead of racing a request against it.
+	 */
+	const ensureLoaded = <A, E>(entry: Entry<A, E>, options: QueryOptions): void => {
+		if (entry.source.peek()._tag === "pending") return;
+		const pendingRestore = entry.restore;
+		if (pendingRestore !== undefined) {
+			void pendingRestore.then(() => ensureLoaded(entry, options));
+			return;
+		}
+		if (isFresh(entry, options)) return;
+		entry.source.call();
+	};
+
+	const useQueryEntry = <A, E>(
+		key: QueryKey,
+		run: () => Safe<A, E>,
+		options?: QueryOptions,
+	): Query<A, E> => {
+		const settings = options ?? {};
+		const entry = emplace(key, run, settings);
+
+		entry.subs += 1;
+		if (entry.gc !== undefined) {
+			clearTimeout(entry.gc);
+			entry.gc = undefined;
+		}
+		ensureLoaded(entry, settings);
+
+		// The page mounts once: this runs when its owner goes away.
+		cleanup(() => {
+			entry.subs -= 1;
+			if (entry.subs > 0) return;
+			const gcTime = options?.gcTime ?? DEFAULT_GC;
+			entry.gc = setTimeout(() => {
+				if (entry.subs !== 0) return;
+				entries.delete(entry.id);
+				if (entry.persist) deps.device.remove(entry.id);
+			}, gcTime);
+		});
+
+		const read = (): QueryState<A, E> => entry.state();
+		return {
+			get: read,
+			status: () => read().status,
+			data: () => read().data,
+			error: () => read().error,
+			isFetching: () => entry.source.peek()._tag === "pending",
+			refetch: () => entry.source.call(),
+		};
+	};
+
+	function useQuery<A, E>(spec: QuerySpec<A, E>): Query<A, E>;
+	function useQuery<A, E>(
+		key: QueryKey,
+		run: () => Safe<A, E>,
+		options?: QueryOptions,
+	): Query<A, E>;
+	function useQuery<A, E>(
+		keyOrSpec: QueryKey | QuerySpec<A, E>,
+		run?: () => Safe<A, E>,
+		options?: QueryOptions,
+	): Query<A, E> {
+		if (run === undefined) {
+			const spec = keyOrSpec as QuerySpec<A, E>;
+			return useQueryEntry(spec.key, spec.run, spec);
+		}
+		return useQueryEntry(keyOrSpec as QueryKey, run, options);
+	}
+
+	const invalidate = (prefix?: QueryKey): void => {
+		for (const entry of entries.values()) {
+			if (!matches(entry.key, prefix)) continue;
+			entry.settledAt = 0;
+			if (entry.subs > 0) entry.source.call();
+		}
+	};
+
+	const prefetch = <A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions): void => {
+		const settings = options ?? {};
+		ensureLoaded(emplace(key, run, settings), settings);
+	};
+
+	const getQueryData = <A>(key: QueryKey): A | undefined => {
+		const entry = entries.get(hash(key)) as Entry<A, never> | undefined;
+		return entry?.state().data;
+	};
+
+	const setQueryData = <A>(key: QueryKey, update: A | ((previous: A | undefined) => A)): void => {
+		const entry = entries.get(hash(key)) as Entry<A, never> | undefined;
+		if (entry === undefined) return;
+		const current = entry.state();
+		const next =
+			typeof update === "function"
+				? (update as (previous: A | undefined) => A)(current.data)
+				: update;
+		entry.state.set({
+			status: "success",
+			data: next,
+			error: undefined,
+			updatedAt: Date.now(),
+		});
+	};
+
+	const removeQuery = (key: QueryKey): void => {
+		const id = hash(key);
+		const entry = entries.get(id);
+		if (entry === undefined) return;
+		if (entry.gc !== undefined) clearTimeout(entry.gc);
+		entries.delete(id);
+		if (entry.persist) deps.device.remove(id);
+	};
+
 	return {
-		get: read,
-		status: () => read().status,
-		data: () => read().data,
-		error: () => read().error,
-		isFetching: () => entry.source.peek()._tag === "pending",
-		refetch: () => entry.source.call(),
+		_tag: QUERY_STORE_TAG,
+		useQuery,
+		invalidate,
+		prefetch,
+		getQueryData,
+		setQueryData,
+		removeQuery,
+		count: (): number => entries.size,
 	};
 };
 
-/** One cached value for `key`, loaded at most once at a time and shared by every reader. */
-export function useQuery<A, E>(spec: QuerySpec<A, E>): Query<A, E>;
-export function useQuery<A, E>(
-	key: QueryKey,
-	run: () => Safe<A, E>,
-	options?: QueryOptions,
-): Query<A, E>;
-export function useQuery<A, E>(
-	keyOrSpec: QueryKey | QuerySpec<A, E>,
-	run?: () => Safe<A, E>,
-	options?: QueryOptions,
-): Query<A, E> {
-	if (run === undefined) {
-		const spec = keyOrSpec as QuerySpec<A, E>;
-		return useQueryEntry(spec.key, spec.run, spec);
-	}
-	return useQueryEntry(keyOrSpec as QueryKey, run, options);
-}
-
-/** Marks every entry under `prefix` (all of them without one) stale and reloads the ones in use. */
-export function invalidate(prefix?: QueryKey): void {
-	for (const entry of entries.values()) {
-		if (!matches(entry.key, prefix)) continue;
-		entry.settledAt = 0;
-		if (entry.subs > 0) entry.source.call();
-	}
-}
-
-/** Loads `key` without a reader, so the page that needs it next paints without a spinner. */
-export function prefetch<A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions): void {
-	const settings = options ?? {};
-	ensureLoaded(emplace(key, run, settings), settings);
-}
-
-/** Reads a cached value without subscribing (the optimistic path's previous value). */
-export function getQueryData<A>(key: QueryKey): A | undefined {
-	const entry = entries.get(hash(key)) as Entry<A, never> | undefined;
-	return entry?.state().data;
-}
-
-/** Writes a value into the cache (an optimistic update); the next load overwrites it. */
-export function setQueryData<A>(key: QueryKey, update: A | ((previous: A | undefined) => A)): void {
-	const entry = entries.get(hash(key)) as Entry<A, never> | undefined;
-	if (entry === undefined) return;
-	const current = entry.state();
-	const next =
-		typeof update === "function"
-			? (update as (previous: A | undefined) => A)(current.data)
-			: update;
-	entry.state.set({
-		status: "success",
-		data: next,
-		error: undefined,
-		updatedAt: Date.now(),
-	});
-}
-
-/** Drops a cached entry entirely (a delete, or a key that no longer applies). */
-export function removeQuery(key: QueryKey): void {
-	const id = hash(key);
-	const entry = entries.get(id);
-	if (entry === undefined) return;
-	if (entry.gc !== undefined) clearTimeout(entry.gc);
-	entries.delete(id);
-	if (entry.persist) device.remove(id);
-}
-
-/** How many entries the cache holds now (the tests' window into it). */
-export const queryCount = (): number => entries.size;
+/** The one cache this window uses: built once, over the device layer. */
+export const queryStore = createQueryStore({ device });

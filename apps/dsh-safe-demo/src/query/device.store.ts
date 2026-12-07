@@ -51,86 +51,93 @@ const parseEnvelope = <A>(raw: string, schema: number): ReadOutcome<A> => {
 	return { status: "hit", entry: { data: parsed.data as A, updatedAt } };
 };
 
+/** Registered, so two copies of this module still agree on identity. */
+export const DEVICE_STORE_TAG = Symbol.for("dsh.DeviceStore");
+
 /**
  * The device layer: the only writer of `Storage`. It owns the key scheme, the envelope, the
  * read-time migration, and the eviction of what it cannot read; `store.ts` owns the semantics.
  */
-export class DeviceStore {
-	readonly #storage: StorageModule;
-	readonly #namespace: string;
-	readonly #schema: number;
+export const createDeviceStore = (options: DeviceStoreOptions) => {
+	const storage = options.storage;
+	const namespace = options.namespace;
+	const schema = options.schema;
 
-	constructor(options: DeviceStoreOptions) {
-		this.#storage = options.storage;
-		this.#namespace = options.namespace;
-		this.#schema = options.schema;
-	}
+	const scalarKey = (name: string): string => `${namespace}:${name}`;
+	const entryKey = (id: string): string => `${ENTRY_PREFIX}${id}`;
 
-	scalarKey(name: string): string {
-		return `${this.#namespace}:${name}`;
-	}
-
-	entryKey(id: string): string {
-		return `${ENTRY_PREFIX}${id}`;
-	}
-
-	async read<A>(id: string): Promise<ReadOutcome<A>> {
+	const read = async <A>(id: string): Promise<ReadOutcome<A>> => {
 		let raw: string | null;
 		try {
-			raw = await this.#storage.getItem(this.entryKey(id));
+			raw = await storage.getItem(entryKey(id));
 		} catch {
 			return { status: "unusable", reason: "unreadable" };
 		}
 		if (raw === null) return { status: "miss" };
-		const outcome = parseEnvelope<A>(raw, this.#schema);
-		if (outcome.status === "unusable") this.remove(id);
+		const outcome = parseEnvelope<A>(raw, schema);
+		if (outcome.status === "unusable") remove(id);
 		return outcome;
-	}
+	};
 
-	write(id: string, data: unknown, updatedAt: number): void {
-		const envelope = JSON.stringify({ v: this.#schema, data, updatedAt });
-		void this.#storage
-			.setItem(this.entryKey(id), envelope)
+	const write = (id: string, data: unknown, updatedAt: number): void => {
+		const envelope = JSON.stringify({ v: schema, data, updatedAt });
+		void storage
+			.setItem(entryKey(id), envelope)
 			.catch((error: unknown) => warn(`store ${id}`, error));
-	}
+	};
 
-	remove(id: string): void {
-		void this.#storage
-			.removeItem(this.entryKey(id))
-			.catch((error: unknown) => warn(`forget ${id}`, error));
-	}
+	const remove = (id: string): void => {
+		void storage.removeItem(entryKey(id)).catch((error: unknown) => warn(`forget ${id}`, error));
+	};
 
-	async readScalar(name: string): Promise<string | null> {
+	const readScalar = async (name: string): Promise<string | null> => {
 		try {
-			return await this.#storage.getItem(this.scalarKey(name));
+			return await storage.getItem(scalarKey(name));
 		} catch {
 			return null;
 		}
-	}
+	};
 
-	writeScalar(name: string, value: string): void {
-		void this.#storage
-			.setItem(this.scalarKey(name), value)
-			.catch((error: unknown) => warn(`store ${this.scalarKey(name)}`, error));
-	}
+	const writeScalar = (name: string, value: string): void => {
+		void storage
+			.setItem(scalarKey(name), value)
+			.catch((error: unknown) => warn(`store ${scalarKey(name)}`, error));
+	};
 
 	/** The scalar codec, in one place: a stored string, or a change event's value. */
-	parseNumber(value: string | null): number | undefined {
+	const parseNumber = (value: string | null): number | undefined => {
 		if (value === null) return undefined;
 		const parsed = Number(value);
 		return Number.isFinite(parsed) ? parsed : undefined;
-	}
+	};
 
-	async readNumber(name: string): Promise<number | undefined> {
-		return this.parseNumber(await this.readScalar(name));
-	}
+	const readNumber = async (name: string): Promise<number | undefined> =>
+		parseNumber(await readScalar(name));
 
-	writeNumber(name: string, value: number): void {
-		this.writeScalar(name, String(value));
-	}
+	const writeNumber = (name: string, value: number): void => {
+		writeScalar(name, String(value));
+	};
 
 	/** Another window's write; the returned disposer is the platform's own. */
-	onChange(handler: (change: { key?: string | null; value?: string | null }) => void): () => void {
-		return this.#storage.on("change", handler);
-	}
-}
+	const onChange = (
+		handler: (change: { key?: string | null; value?: string | null }) => void,
+	): (() => void) => storage.on("change", handler);
+
+	return {
+		_tag: DEVICE_STORE_TAG,
+		scalarKey,
+		entryKey,
+		read,
+		write,
+		remove,
+		readScalar,
+		writeScalar,
+		parseNumber,
+		readNumber,
+		writeNumber,
+		onChange,
+	};
+};
+
+/** The store a caller holds: the factory's product, tag included. */
+export type DeviceStore = ReturnType<typeof createDeviceStore>;

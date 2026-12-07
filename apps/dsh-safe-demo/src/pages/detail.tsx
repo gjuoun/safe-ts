@@ -1,15 +1,21 @@
 import { Safe as S } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
-import { describeError } from "../lib/messages";
 import { nav } from "../nav";
 import { catalogQuery } from "../query/catalog/query";
 import { catalogRepository } from "../query/catalog/repository";
-import { CATALOG_KEY, type Catalog, type Product, priceLabel } from "../query/catalog/types";
-import { getQueryData, invalidate, setQueryData, useQuery } from "../query/store";
+import {
+	CATALOG_KEY,
+	type Catalog,
+	type Product,
+	priceLabel,
+	unloadedFailure,
+} from "../query/catalog/types";
+import { queryStore } from "../query/store";
 import { useMutation } from "../query/use-mutation";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { ErrorLine } from "../ui/error-line";
 import { AppHeader } from "../ui/header";
 import { Icon } from "../ui/icon";
 import { Input } from "../ui/input";
@@ -28,7 +34,7 @@ const replace = (catalog: Catalog, product: Product): Catalog => ({
 
 /** One product: edited optimistically here, written back to the board on save. */
 export function DetailPage(props: { id: string }) {
-	const catalog = useQuery(catalogQuery());
+	const catalog = queryStore.useQuery(catalogQuery());
 	const editing = signal(false);
 	const draft = signal("");
 	const product = (): Product | undefined =>
@@ -38,37 +44,35 @@ export function DetailPage(props: { id: string }) {
 
 	const save = useMutation(
 		(vars: SaveVars) => {
-			const current = getQueryData<Catalog>(CATALOG_KEY);
-			if (current === undefined) {
-				return S.err({ kind: "unloaded", message: "the catalog is not loaded" } as const);
-			}
+			const current = queryStore.getQueryData<Catalog>(CATALOG_KEY);
+			if (current === undefined) return S.err(unloadedFailure());
 			return catalogRepository.save(replace(current, vars.updated));
 		},
 		{
 			onSuccess: () => {
 				editing.set(false);
 				// The cache holds the guess until the board is read again: show what the server kept.
-				invalidate(CATALOG_KEY);
+				queryStore.invalidate(CATALOG_KEY);
 			},
 			onError: (_error, vars) => {
-				const current = getQueryData<Catalog>(CATALOG_KEY);
+				const current = queryStore.getQueryData<Catalog>(CATALOG_KEY);
 				if (current === undefined) return;
 				const held = current.products.find((item) => item.id === vars.updated.id);
 				// Only undo our own guess: a newer value in the cache is not ours to discard.
 				if (held === undefined || held.name !== vars.updated.name) return;
-				setQueryData<Catalog>(CATALOG_KEY, replace(current, vars.previous));
+				queryStore.setQueryData<Catalog>(CATALOG_KEY, replace(current, vars.previous));
 			},
 		},
 	);
 
 	const submit = (): void => {
-		const current = getQueryData<Catalog>(CATALOG_KEY);
+		const current = queryStore.getQueryData<Catalog>(CATALOG_KEY);
 		const found = product();
 		if (current === undefined || found === undefined) return;
 		const name = draft().trim();
 		if (name.length === 0) return;
 		const updated: Product = { ...found, name };
-		setQueryData<Catalog>(CATALOG_KEY, replace(current, updated));
+		queryStore.setQueryData<Catalog>(CATALOG_KEY, replace(current, updated));
 		save.mutate({ updated, previous: found });
 	};
 
@@ -108,7 +112,7 @@ export function DetailPage(props: { id: string }) {
 					<View class="flex-1 items-center justify-center gap-3 p-6">
 						<Icon name="alert" size="lg" tone="danger" />
 						<Text class="text-sm text-destructive text-center">
-							{describeError(catalog.error())}
+							{catalog.error()?.message ?? ""}
 						</Text>
 						<Button label="Retry" size="sm" variant="outline" onPress={() => catalog.refetch()} />
 					</View>
@@ -153,12 +157,7 @@ export function DetailPage(props: { id: string }) {
 								/>
 							</View>
 						</If>
-						<If when={save.error() !== undefined}>
-							<View class="flex-row items-center gap-2">
-								<Icon name="alert" size="sm" tone="danger" />
-								<Text class="text-sm text-destructive">{describeError(save.error())}</Text>
-							</View>
-						</If>
+						<ErrorLine error={save.error()} />
 					</View>
 				</If>
 			</View>

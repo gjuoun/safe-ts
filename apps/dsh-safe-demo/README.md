@@ -70,18 +70,18 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 | `src/query/catalog/memory-adapter.ts` | 进程内假适配器：同一个 fake shop，没有 socket |
 | `src/query/catalog/fake-shop.ts` | 唯一的内存店铺：`create` / `load` / `save`（版本前置条件） |
 | `src/query/catalog/repository.ts` | 页面唯一入口：`load` / `save` / `withProduct` / `withoutProduct` |
-| `src/query/catalog/query.ts` | 目录缓存条目：key + loader + options，页面只写 `useQuery(catalogQuery())` |
+| `src/query/catalog/query.ts` | 目录缓存条目：key + loader + options，页面只写 `queryStore.useQuery(catalogQuery())` |
 | `src/query/catalog/seed.ts` | 种子货架与 board 文档形状（适配器、mock、测试共用一份） |
 | `src/query/catalog/index.ts` | 组合根：适配器只在这里被挑选并构造 |
-| `src/query/device.store.ts` | `Storage` 的唯一写入者（`DeviceStore`）：键前缀、`v: 2` 信封、读时迁移、驱逐、`change` 订阅 |
+| `src/query/device.store.ts` | `Storage` 的唯一写入者（`createDeviceStore`）：键前缀、`v: 2` 信封、读时迁移、驱逐、`change` 订阅；产物带 `_tag` |
 | `src/query/device.ts` | 组合根：`Storage` 只在这里被命名一次 |
 | `src/config.ts` | `CATALOG_BASE`：默认 `http://127.0.0.1:8788`（`apps/mock-api`），`DSH_CATALOG_BASE` 覆盖 |
 | `../mock-api/` | 本地 mock 后端（bun + hono + safe-ts，:8788）：默认 base 就是它 |
-| `src/query/http.client.ts` | `HttpClient`：构造注入 baseUrl / fetch / 默认头，`get` / `post` / `put` 返回 `Safe`，错误只有 http / conflict / network |
-| `src/lib/messages.ts` | 失败到一句话的映射（页面唯一读的地方） |
-| `src/query/store.ts` | 缓存级桥：条目 = key + `signal<QueryState>` + safe-ts `task` + 订阅计数 + GC |
+| `src/query/http.client.ts` | `createHttpClient`：工厂注入 baseUrl / fetch / 默认头，`get` / `post` / `put` 返回 `Safe`，错误只有 http / conflict / network；产物带 `_tag` |
+| `src/query/http.client.ts` 的错误工厂 | 失败的那句话在构造时就写好：`httpFailure` / `conflictFailure` / `networkFailure`；页面只读 `error.message` |
+| `src/query/store.ts` | 缓存级桥（`createQueryStore`）：条目 = key + `signal<QueryState>` + safe-ts `task` + 订阅计数 + GC；文件末尾的组合根导出唯一 `queryStore` |
 | `src/query/use-mutation.ts` | 一次 `Safe` 程序的 pending / error / success |
-| `packages/safe-nsh` | 组件级桥（独立包 `@gjuoun/safe-nsh`，源码消费）：`useSafe(build, { auto })`、`useSafeT(program, onSettled)`、`checkState` |
+| `packages/safe-nsh` | 组件级桥（独立包 `@gjuoun/safe-nsh`，源码消费）：`useSafe({ fn, onSettle?, auto? })`、`checkState` |
 | `src/store/settings.tsx` | `context()` 提供的外观与计数，经 `persist` 持久化 + `change` 同步 |
 | `src/ui/` | 应用的样式层：`*.tv.ts` 变体表 + 薄组件，只用主题 token；图标只经 `icon.tsx` |
 | `DESIGN.md` | 设计标准、motion token、每个屏的 motion inventory（写代码之前先写） |
@@ -95,14 +95,14 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
    `@gjuoun/safe-nsh`（组件级，`packages/safe-nsh`）、`src/query/store.ts`（缓存级），以及
    `src/query/catalog/*-adapter.ts`（传输级：`fetch` + `Safe`；页面永远看不到它）。
 2. **一个 `useSafe` = 一段可独立开始 / 取消 / 重试的程序**；页面草稿是页面自己的 signal。
-3. **一次提交 = 一个 `Safe.try` generator**（`useSafeT` + `onSettled`）：校验与写入都在生成器里
+3. **一次提交 = 一个 `Safe.try` generator**（`useSafe({ fn, onSettle })`）：校验与写入都在生成器里
    `yield*`，落定在微任务之后，续做写在回调里 —— 不在 runner 里 `Runtime.runSync`。
 
 ## 数据层语义
 
-- `useQuery(catalogQuery())`：一个 spec 里同时给出 key / loader / options；三参数写法仍可用。
+- `queryStore.useQuery(catalogQuery())`：一个 spec 里同时给出 key / loader / options；三参数写法仍可用。
 - SWR——旧值先画，后台再校验；`staleTime` 内不再请求。
-- `invalidate(prefix?)` / `prefetch(key, run)` / `setQueryData(key, next)`：标记过期、预取、乐观写。
+- `queryStore.invalidate(prefix?)` / `queryStore.prefetch(key, run)` / `queryStore.setQueryData(key, next)`：标记过期、预取、乐观写。
 - `persist: true`：条目经 `src/query/device.store.ts` 落到 `q:<JSON(key)>`，信封 `{ v: 2, data, updatedAt }`，
   旧的 `{ data, updatedAt }` 读时迁移、下次写入改写；重启先画存储里的值再校验。读不出来（坏信封、
   更新 schema）算 `unusable` 而不是 `miss`：驱逐一次再回网络，不会把一次读失败当成首启。
@@ -114,7 +114,7 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 |---|---|
 | 目录 | 同一 key 一次请求、下拉刷新、`List` 虚拟化、loading/error/empty 三态、首启建目录再读回 |
 | 商品 | 缓存命中无闪烁、`NavPage` 栈、乐观改名 —— `PUT` 之后重新 `GET` 就是新名字、失败回滚 |
-| 上架 | `useSafe(..., { auto: false })` 失焦校验、一个 `Safe.try` generator 一次提交、服务端失败保留草稿、成功后目录重取到新品 |
+| 上架 | `useSafe({ fn })` 失焦校验、一个 `Safe.try` generator 一次提交、服务端失败保留草稿、成功后目录重取到新品 |
 | 设置 | `context()` 全局状态、`Storage` 持久化并跨启动恢复、`change` 事件同步另一窗口、`Select` / `Switch` |
 
 ## 生成命令

@@ -22,10 +22,15 @@ export type SaveResult =
  * next read returns, so "the product is on the shelf" is a real round trip, not an echo.
  */
 export interface FakeShop {
+	/** Registered, so two copies of this module still agree on identity. */
+	readonly _tag: symbol;
 	readonly create: (body: unknown) => Board;
 	readonly load: (id: string) => Board | undefined;
 	readonly save: (id: string, body: unknown, ifMatch: string | null) => SaveResult;
 }
+
+/** The fake shop's runtime tag; `Symbol.for` so a duplicated module instance still matches. */
+export const FAKE_SHOP_TAG = Symbol.for("dsh.FakeShop");
 
 const productsOf = (body: unknown, fallback: readonly Product[]): readonly Product[] => {
 	if (typeof body !== "object" || body === null) return fallback;
@@ -56,6 +61,7 @@ export const createFakeShop = (seed: readonly Product[] = SEED_PRODUCTS): FakeSh
 	};
 
 	return {
+		_tag: FAKE_SHOP_TAG,
 		create(body) {
 			counter += 1;
 			return put(`board-${counter}`, productsOf(body, seed), 1);

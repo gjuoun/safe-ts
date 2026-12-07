@@ -1,95 +1,121 @@
 import { type Accessor, cleanup, context, setColorScheme, signal } from "nsh";
 import type { JSX } from "nsh/jsx-runtime";
 import { device } from "../query/device";
+import type { DeviceStore } from "../query/device.store";
 
 export type Appearance = "system" | "light" | "dark";
 
 const APPEARANCE = "appearance";
 const COUNT = "count";
-const KEY_APPEARANCE = device.scalarKey(APPEARANCE);
-const KEY_COUNT = device.scalarKey(COUNT);
 
-export interface Settings {
-	appearance: Accessor<Appearance>;
-	count: Accessor<number>;
+export interface SettingsStoreOptions {
+	/** Injected: the store persists through the device layer, never `Storage` directly. */
+	readonly device: DeviceStore;
+}
+
+/** Registered, so two copies of this module still agree on identity. */
+export const SETTINGS_STORE_TAG = Symbol.for("dsh.SettingsStore");
+
+/** The app's own settings: two signals, their writers, and the follow-other-windows lifecycle. */
+export interface SettingsStore {
+	readonly _tag: symbol;
+	readonly appearance: Accessor<Appearance>;
+	readonly count: Accessor<number>;
 	setAppearance(next: Appearance): void;
 	increment(): void;
 	reset(): void;
+	/** Reads what the last launch stored, once, and follows other windows from then on. */
+	hydrate(): void;
+	/** Stops following other windows; the platform hands back its own disposer. */
+	release(): void;
 }
-
-const appearanceValue = signal<Appearance>("system");
-const countValue = signal(0);
-let started = false;
 
 const isAppearance = (value: string | null): value is Appearance =>
 	value === "system" || value === "light" || value === "dark";
 
-const show = (next: Appearance): void => {
-	appearanceValue.set(next);
-	setColorScheme(next);
+export const createSettingsStore = (deps: SettingsStoreOptions): SettingsStore => {
+	const keyAppearance = deps.device.scalarKey(APPEARANCE);
+	const keyCount = deps.device.scalarKey(COUNT);
+
+	const appearanceValue = signal<Appearance>("system");
+	const countValue = signal(0);
+	let started = false;
+	let stopFollowing: (() => void) | undefined;
+
+	const show = (next: Appearance): void => {
+		appearanceValue.set(next);
+		setColorScheme(next);
+	};
+
+	/** Another window's (or another tab's) write, pulled into this one's signals. */
+	const applyChange = (change: { key?: string | null; value?: string | null }): void => {
+		const value = change.value ?? null;
+		if (change.key === keyAppearance && isAppearance(value)) {
+			show(value);
+			return;
+		}
+		if (change.key === keyCount) {
+			const parsed = deps.device.parseNumber(value);
+			if (parsed !== undefined) countValue.set(parsed);
+		}
+	};
+
+	const hydrate = (): void => {
+		if (started) return;
+		started = true;
+		void (async () => {
+			const [storedAppearance, storedCount] = await Promise.all([
+				deps.device.readScalar(APPEARANCE),
+				deps.device.readNumber(COUNT),
+			]);
+			if (isAppearance(storedAppearance)) show(storedAppearance);
+			if (storedCount !== undefined) countValue.set(storedCount);
+		})();
+		stopFollowing = deps.device.onChange(applyChange);
+	};
+
+	const release = (): void => {
+		stopFollowing?.();
+		stopFollowing = undefined;
+		started = false;
+	};
+
+	return {
+		_tag: SETTINGS_STORE_TAG,
+		appearance: appearanceValue,
+		count: countValue,
+		setAppearance(next) {
+			show(next);
+			deps.device.writeScalar(APPEARANCE, next);
+		},
+		increment() {
+			const next = countValue() + 1;
+			countValue.set(next);
+			deps.device.writeNumber(COUNT, next);
+		},
+		reset() {
+			countValue.set(0);
+			deps.device.writeNumber(COUNT, 0);
+		},
+		hydrate,
+		release,
+	};
 };
 
-/** Another window's (or another tab's) write, pulled into this one's signals. */
-export const applyChange = (change: { key?: string | null; value?: string | null }): void => {
-	const value = change.value ?? null;
-	if (change.key === KEY_APPEARANCE && isAppearance(value)) {
-		show(value);
-		return;
-	}
-	if (change.key === KEY_COUNT) {
-		const parsed = device.parseNumber(value);
-		if (parsed !== undefined) countValue.set(parsed);
-	}
-};
+/** The settings a page reads: the factory's product, tag included. */
+export type Settings = SettingsStore;
 
-export const settings: Settings = {
-	appearance: appearanceValue,
-	count: countValue,
-	setAppearance(next) {
-		show(next);
-		device.writeScalar(APPEARANCE, next);
-	},
-	increment() {
-		const next = countValue() + 1;
-		countValue.set(next);
-		device.writeNumber(COUNT, next);
-	},
-	reset() {
-		countValue.set(0);
-		device.writeNumber(COUNT, 0);
-	},
-};
-
-/** Reads what the last launch stored, once, and follows other windows from then on. */
-export function hydrate(): void {
-	if (started) return;
-	started = true;
-	void (async () => {
-		const [storedAppearance, storedCount] = await Promise.all([
-			device.readScalar(APPEARANCE),
-			device.readNumber(COUNT),
-		]);
-		if (isAppearance(storedAppearance)) show(storedAppearance);
-		if (storedCount !== undefined) countValue.set(storedCount);
-	})();
-	stopFollowing = device.onChange(applyChange);
-}
-
-let stopFollowing: (() => void) | undefined;
-
-/** Stops following other windows; the store hands back the platform's own disposer. */
-const release = (): void => {
-	stopFollowing?.();
-	stopFollowing = undefined;
-	started = false;
-};
+/** One construction at module scope: the provider hydrates it, every page reads it. */
+export const settingsStore = createSettingsStore({ device });
 
 const SettingsContext = context<Settings | null>(null);
 
 export function SettingsProvider(props: { children?: JSX.Element }): JSX.Element {
-	hydrate();
-	cleanup(release);
-	return <SettingsContext.Provider value={settings}>{props.children}</SettingsContext.Provider>;
+	settingsStore.hydrate();
+	cleanup(settingsStore.release);
+	return (
+		<SettingsContext.Provider value={settingsStore}>{props.children}</SettingsContext.Provider>
+	);
 }
 
 export function useSettings(): Settings {

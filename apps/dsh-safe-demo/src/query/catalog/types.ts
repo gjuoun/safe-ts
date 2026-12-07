@@ -20,6 +20,12 @@ export interface Catalog {
 
 export type ShopError = HttpError | { readonly kind: "unloaded"; readonly message: string };
 
+/** The one unloaded line, minted here: every site that cannot read the board says the same words. */
+export const unloadedFailure = (): ShopError => ({
+	kind: "unloaded",
+	message: "The catalog is not loaded yet.",
+});
+
 /** The one key the whole catalog lives under, whichever adapter answers. */
 export const CATALOG_KEY: QueryKey = ["catalog"];
 

@@ -1,10 +1,9 @@
 import { List, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
-import { describeError } from "../lib/messages";
 import { nav } from "../nav";
 import { catalogQuery } from "../query/catalog/query";
 import { type Catalog, priceLabel } from "../query/catalog/types";
-import { useQuery } from "../query/store";
+import { queryStore } from "../query/store";
 import { AsyncView } from "../ui/async-view";
 import { Badge } from "../ui/badge";
 import { AppHeader, IconButton } from "../ui/header";
@@ -14,7 +13,7 @@ const rowClass =
 
 /** The catalog: one cached board, a virtualized list, pull-to-refresh. */
 export function ListPage() {
-	const catalog = useQuery(catalogQuery());
+	const catalog = queryStore.useQuery(catalogQuery());
 	const products = (): Catalog["products"] => catalog.data()?.products ?? [];
 	const refresh = () => catalog.refetch();
 
@@ -43,7 +42,7 @@ export function ListPage() {
 		>
 			<AsyncView
 				status={catalog.status()}
-				errorText={describeError(catalog.error())}
+				errorText={catalog.error()?.message ?? ""}
 				empty={catalog.data() !== undefined && products().length === 0}
 				emptyText="No products on the shelf yet"
 				loadingText="Loading the catalog…"

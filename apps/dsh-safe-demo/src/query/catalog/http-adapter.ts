@@ -13,8 +13,14 @@ export interface HttpCatalogOptions {
 	readonly http: HttpClient;
 }
 
+/** Registered, so two copies of this module still agree on identity. */
+export const HTTP_CATALOG_TAG = Symbol.for("dsh.HttpCatalog");
+
+/** The port plus the runtime tag it carries: the tag is the product's, not the seam's. */
+export type HttpCatalog = CatalogPort & { readonly _tag: symbol };
+
 /** The real transport: one board document over HTTP, with the install's id remembered locally. */
-export const createHttpCatalog = (options: HttpCatalogOptions): CatalogPort => {
+export const createHttpCatalog = (options: HttpCatalogOptions): HttpCatalog => {
 	const http = options.http;
 
 	const readBoard = (id: string): Safe<Catalog, HttpError> =>
@@ -33,6 +39,7 @@ export const createHttpCatalog = (options: HttpCatalogOptions): CatalogPort => {
 		});
 
 	return {
+		_tag: HTTP_CATALOG_TAG,
 		load: () =>
 			Safe.try(function* () {
 				const stored = yield* Safe.call(() => device.readScalar(BOARD_ID));
