@@ -2,7 +2,7 @@
 	"name": "@gjuoun/safe-nsh",
 	"version": "0.3.1",
 	"private": true,
-	"description": "The NSH binding of @gjuoun/safe-ts — a Mount as a host signal: useSafe, useSafeT, checkState. Not published: the nsh host ships its own types inside the app.",
+	"description": "The NSH binding of @gjuoun/safe-ts — a Mount as a host signal: useSafe, checkState. Not published: the nsh host ships its own types inside the app.",
 	"type": "module",
 	"main": "./src/index.ts",
 	"types": "./src/index.ts",

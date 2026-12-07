@@ -11,15 +11,21 @@ those types. `apps/dsh-safe-demo` is that app today.
 
 | | |
 |---|---|
-| `useSafe(build, { auto })` | a `Mount` as a `signal`, subscribed for the component's lifetime; `auto` re-runs when its inputs change |
-| `useSafeT(program, onSettled)` | one `Safe.try` generator per submit; the continuation is the callback, never a synchronous read after `run()` |
+| `useSafe({ fn, onSettle?, auto? })` | a `Mount` as a `signal`, subscribed for the component's lifetime; `auto` (default off) re-runs when `fn`'s inputs change; `onSettle` is the continuation — never read the mount synchronously after `run()` |
 | `checkState(mount)` | the four states a field paints: `initial` · `pending` · `ok` · `error` |
 
+The runner is `{ get(), pending(), error(), run() }` — one shape whether `fn` is a field
+validator or a `Safe.try` generator.
+
 ```ts
-const save = useSafeT(function* () {
-	// validation and the write, each step `yield*`
-}, (mount) => {
-	if (mount._tag === "success") nav.back();
+const save = useSafe({
+	fn: () =>
+		S.try(function* () {
+			// validation and the write, each step `yield*`
+		}),
+	onSettle: (mount) => {
+		if (mount._tag === "success") nav.back();
+	},
 });
 ```
 

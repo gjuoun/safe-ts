@@ -9,12 +9,18 @@ import type { Mount } from "@gjuoun/safe-ts";
 import { type Safe, task } from "@gjuoun/safe-ts";
 import { cleanup, effect, signal } from "nsh";
 
-export interface Runner<A, E> {
+/** The one runner a `useSafe` returns: read the mount, ask its two projections, start it. */
+export interface SafeRunner<A, E> {
 	get(): Mount<A, E>;
+	pending(): boolean;
+	error(): E | undefined;
 	run(): void;
 }
 
-export interface SafeOptions {
+/** What a `useSafe` takes: the program, its continuation, and whether inputs re-run it. */
+export interface UseSafeOptions<A, E> {
+	fn: () => Safe<A, E>;
+	onSettle?: (mount: Mount<A, E>) => void;
 	auto?: boolean;
 }
 
@@ -43,14 +49,26 @@ export function checkState<A, E>(mount: Mount<A, E>): CheckState<A, E> {
 	}
 }
 
-export function useSafe<A, E>(build: () => Safe<A, E>, options?: SafeOptions): Runner<A, E> {
-	const source = task(build);
+/**
+ * One `Safe` program per call site — a field's validator or a submit's `Safe.try` generator.
+ * A settled mount cannot be read synchronously after `run()` (the task settles a microtask
+ * later, `signal.ts:307`), so the continuation is the `onSettle` callback, never a
+ * synchronous read. `onSettle` fires on every terminal settle — success, fail, die —
+ * including the runs `auto` triggers when its tracked inputs change.
+ */
+export function useSafe<A, E>(options: UseSafeOptions<A, E>): SafeRunner<A, E> {
+	const source = task(options.fn);
 	const cell = signal<Mount<A, E>>(source.peek());
-	const stop = source.subscribe((mount) => cell.set(mount));
+	const stop = source.subscribe((mount) => {
+		cell.set(mount);
+		if (mount._tag === "success" || mount._tag === "fail" || mount._tag === "die") {
+			options.onSettle?.(mount);
+		}
+	});
 	cleanup(stop);
-	if (options?.auto === true) {
+	if (options.auto === true) {
 		effect(() => {
-			build();
+			options.fn();
 			source.call();
 		});
 	}
@@ -58,46 +76,15 @@ export function useSafe<A, E>(build: () => Safe<A, E>, options?: SafeOptions): R
 		get() {
 			return cell();
 		},
-		run() {
-			source.call();
+		pending() {
+			return cell()._tag === "pending";
 		},
-	};
-}
-
-/** A generator program's states, plus the one callback a settled run can reach. */
-export interface GeneratorRunner<A, E> {
-	get(): Mount<A, E>;
-	pending(): boolean;
-	error(): E | undefined;
-	run(): void;
-}
-
-/**
- * One `Safe.try` program per submit — validation and the write in a single generator, where each
- * step is `yield*`. A settled mount cannot be read after `run()` (the task settles a microtask
- * later, `signal.ts:307`), so the continuation is the `onSettled` callback, never a synchronous
- * read: this runner deliberately has no `get()` on the settled state.
- */
-export function useSafeT<A, E>(
-	program: () => Safe<A, E>,
-	onSettled: (mount: Mount<A, E>) => void,
-): GeneratorRunner<A, E> {
-	const source = task(program);
-	const cell = signal<Mount<A, E>>(source.peek());
-	const stop = source.subscribe((mount) => {
-		cell.set(mount);
-		if (mount._tag === "success" || mount._tag === "fail" || mount._tag === "die") {
-			onSettled(mount);
-		}
-	});
-	cleanup(stop);
-	return {
-		get: () => cell(),
-		pending: () => cell()._tag === "pending",
-		error: () => {
+		error() {
 			const mount = cell();
 			return mount._tag === "fail" ? mount.error : undefined;
 		},
-		run: () => source.call(),
+		run() {
+			source.call();
+		},
 	};
 }
