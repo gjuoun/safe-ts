@@ -86,7 +86,7 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 | `src/ui/` | 应用的样式层：`*.tv.ts` 变体表 + 薄组件，只用主题 token；图标只经 `icon.tsx` |
 | `DESIGN.md` | 设计标准、motion token、每个屏的 motion inventory（写代码之前先写） |
 | `bigface.json` | 主题：32 个 shadcn role + 14 个 `theme-*` |
-| `class-probe.tsx` / `tailwind.css` | 生成物：变体类名探针、编辑器镜像 |
+| `tailwind.css` | 生成物：编辑器镜像 |
 | `test/` | 页面级测试与它们的桩服务（`catalog-network.ts`），一个文件对应一个屏；单元测试留在源码旁，`nsh test` 递归跑 `*.test.tsx` |
 
 ## 三条纪律
@@ -117,9 +117,8 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 | 上架 | `useSafe(..., { auto: false })` 失焦校验、一个 `Safe.try` generator 一次提交、服务端失败保留草稿、成功后目录重取到新品 |
 | 设置 | `context()` 全局状态、`Storage` 持久化并跨启动恢复、`change` 事件同步另一窗口、`Select` / `Switch` |
 
-## 两个生成命令
+## 生成命令
 
 ```sh
-bun scripts/gen-class-probe.ts                            # 改了 *.tv.ts 之后（在 app 目录）
 bun scripts/gen-tailwind-css.ts apps/dsh-safe-demo        # 改了主题之后（在仓库根）
 ```
