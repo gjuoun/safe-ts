@@ -49,7 +49,7 @@ test("a failed load shows the error and Retry asks again", async () => {
 		network: { [BOARD_ROUTE]: { error: "offline" } },
 	});
 
-	await app.waitFor("text:/network failed/i");
+	await app.waitFor("text:/could not reach/i");
 	await app.press("Retry");
 	await app.waitUntil(() => app.requests().length === 2, { timeout: 5000 });
 });

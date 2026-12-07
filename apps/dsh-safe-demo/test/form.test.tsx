@@ -50,6 +50,22 @@ test("a rejected publish keeps the draft and says why", async () => {
 	expect(app.value("id:name")).toBe("Rejected product");
 });
 
+test("a rejected publish echoes the first validation message on the error line", async () => {
+	const app = await open("../App.tsx", { clock: {}, storage: seeded, network: shop() });
+
+	await app.waitFor("text:Blue Dream shrimp");
+	await app.press("label:New product");
+	await app.type("id:name", "ab");
+	await app.type("id:price", "0");
+	await app.press("Add to catalog");
+
+	// Under the field once nameCheck paints, on the banner once save echoes the first failure.
+	await app.waitUntil(
+		() => app.texts().filter((text) => text === "at least 3 characters").length === 2,
+		{ timeout: 5000 },
+	);
+});
+
 test("a published product is on the shelf after the refetch", async () => {
 	const app = await open("../App.tsx", { clock: {}, storage: seeded, network: shop() });
 

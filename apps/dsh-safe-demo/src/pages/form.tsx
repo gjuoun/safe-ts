@@ -1,8 +1,7 @@
-import { checkState, useSafe, useSafeT } from "@gjuoun/safe-nsh";
+import { checkState, useSafe } from "@gjuoun/safe-nsh";
 import { Safe as S, type Safe } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage, type SelectItem } from "nsh/base";
-import { describeError } from "../lib/messages";
 import { nav } from "../nav";
 import { catalogQuery } from "../query/catalog/query";
 import { catalogRepository } from "../query/catalog/repository";
@@ -12,11 +11,12 @@ import {
 	type Category,
 	newProduct,
 	type ShopError,
+	unloadedFailure,
 } from "../query/catalog/types";
-import type { HttpError } from "../query/http.client";
-import { getQueryData, setQueryData, useQuery } from "../query/store";
+import { queryStore } from "../query/store";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import { ErrorLine } from "../ui/error-line";
 import { AppHeader } from "../ui/header";
 import { Icon } from "../ui/icon";
 import { Input } from "../ui/input";
@@ -47,16 +47,10 @@ const validatePrice = (value: string): Safe<number, FormError> => {
 
 /** The board a new product joins; a page never starts a write on a read that never landed. */
 const requireCatalog = (): Safe<Catalog, ShopError> => {
-	const current = getQueryData<Catalog>(CATALOG_KEY);
-	if (current === undefined) {
-		return S.err({ kind: "unloaded", message: "the catalog is not loaded" } as const);
-	}
+	const current = queryStore.getQueryData<Catalog>(CATALOG_KEY);
+	if (current === undefined) return S.err(unloadedFailure());
 	return S.ok(current);
 };
-
-/** Validation errors paint on their fields; only a transport failure belongs on the error line. */
-const transportError = (error: FormError | ShopError | undefined): HttpError | undefined =>
-	error !== undefined && "kind" in error && error.kind !== "unloaded" ? error : undefined;
 
 const draftName = signal("");
 const draftPrice = signal("");
@@ -66,13 +60,13 @@ const draftStock = signal("10");
 /** A new product: name and price validated on blur, the whole board written back on submit. */
 export function FormPage() {
 	// The board has to be loaded before a product can join it.
-	const catalog = useQuery(catalogQuery());
+	const catalog = queryStore.useQuery(catalogQuery());
 	const ready = (): boolean => catalog.data() !== undefined;
-	const nameCheck = useSafe(() => validateName(draftName()), { auto: false });
-	const priceCheck = useSafe(() => validatePrice(draftPrice()), { auto: false });
+	const nameCheck = useSafe({ fn: () => validateName(draftName()) });
+	const priceCheck = useSafe({ fn: () => validatePrice(draftPrice()) });
 
-	const save = useSafeT(
-		() =>
+	const save = useSafe({
+		fn: () =>
 			S.try(function* () {
 				const name = yield* validateName(draftName());
 				const price = yield* validatePrice(draftPrice());
@@ -86,12 +80,12 @@ export function FormPage() {
 				);
 				return yield* catalogRepository.save(catalogRepository.withProduct(current, product));
 			}),
-		(mount) => {
+		onSettle: (mount) => {
 			if (mount._tag !== "success") return;
-			setQueryData<Catalog>(CATALOG_KEY, mount.value);
+			queryStore.setQueryData<Catalog>(CATALOG_KEY, mount.value);
 			nav.pop();
 		},
-	);
+	});
 
 	const publish = (): void => {
 		nameCheck.run();
@@ -163,14 +157,7 @@ export function FormPage() {
 					/>
 				</Card>
 
-				<If when={transportError(save.error()) !== undefined}>
-					<View class="flex-row items-center gap-2">
-						<Icon name="alert" size="sm" tone="danger" />
-						<Text class="text-sm text-destructive">
-							{describeError(transportError(save.error()))}
-						</Text>
-					</View>
-				</If>
+				<ErrorLine error={save.error()} />
 
 				<Button
 					label={save.pending() ? "Publishing…" : "Add to catalog"}
