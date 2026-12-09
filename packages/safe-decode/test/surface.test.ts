@@ -165,6 +165,28 @@ describe("valibot", () => {
 		expect(Runtime.runSync(ValibotSafe.valibot(boom)("x"))._tag).toBe("die");
 	});
 
+	test("runs an async check instead of skipping it", async () => {
+		let checks = 0;
+		const schema = v.pipeAsync(
+			v.string(),
+			v.checkAsync(async () => {
+				checks += 1;
+				return false;
+			}),
+		);
+		const exit = await Runtime.run(ValibotSafe.valibot(schema)("x"));
+		expect(checks).toBe(1);
+		expect(exit._tag).toBe("fail");
+	});
+
+	test("an async schema is a loud failure under runSync", () => {
+		const schema = v.pipeAsync(
+			v.string(),
+			v.checkAsync(async () => true),
+		);
+		expect(() => Runtime.runSync(ValibotSafe.valibot(schema)("x"))).toThrow(/went async/);
+	});
+
 	test("merges into the one core Safe", () => {
 		expect(ValibotSafe).not.toBe(CoreSafe);
 		expect(Object.hasOwn(ValibotSafe, "call")).toBe(false);
@@ -302,6 +324,25 @@ describe("typebox", () => {
 	test("a broken schema dies instead of failing", () => {
 		const broken = Type.Unsafe({ "~kind": "Nope" });
 		expect(Runtime.runSync(TypeBoxSafe.typebox(broken)(1))._tag).toBe("die");
+	});
+
+	test("a transform decodes to its decoded type", () => {
+		const schema = Type.Transform(Type.String())
+			.Decode((value: string) => value.length)
+			.Encode((value: number) => String(value));
+		const exit = Runtime.runSync(TypeBoxSafe.typebox(schema)("abc"));
+		if (exit._tag !== "success") throw new Error(`expected success, got ${exit._tag}`);
+		const length: number = exit.value;
+		expect(length).toBe(3);
+	});
+
+	test("a throwing transform decode dies", () => {
+		const schema = Type.Transform(Type.String())
+			.Decode(() => {
+				throw new Error("decode blew up");
+			})
+			.Encode((value: number) => String(value));
+		expect(Runtime.runSync(TypeBoxSafe.typebox(schema)("abc"))._tag).toBe("die");
 	});
 
 	test("merges into the one core Safe", () => {
