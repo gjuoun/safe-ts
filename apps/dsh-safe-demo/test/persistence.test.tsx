@@ -12,7 +12,7 @@ test("persistence: a v1 envelope is restored, then rewritten as v2", async () =>
 		storage: {
 			[BOARD_KEY]: BOARD_ID,
 			[CATALOG_KEY]: JSON.stringify({
-				data: { id: BOARD_ID, products },
+				data: { id: BOARD_ID, version: 1, products },
 				updatedAt: 1,
 			}),
 		},
@@ -20,12 +20,36 @@ test("persistence: a v1 envelope is restored, then rewritten as v2", async () =>
 	});
 
 	// The only path that paints these rows before the delayed refetch lands is the restore.
+	expect(app.texts()).toContain("Blue Dream shrimp");
 	await app.waitFor("text:Blue Dream shrimp");
 	await app.clock?.runFor(2500);
 	await app.waitUntil(() => app.requests().length >= 1, { timeout: 5000 });
 	await app.waitFor("text:Java moss");
 
 	expect(storedEnvelope(app).v).toBe(2);
+	expect(storedEnvelope(app).data).toEqual({ id: BOARD_ID, version: 1, products });
+});
+
+test("persistence: a stored catalog the decoder refuses is evicted and the network answers", async () => {
+	const app = await open("../App.tsx", {
+		clock: {},
+		storage: {
+			[BOARD_KEY]: BOARD_ID,
+			[CATALOG_KEY]: JSON.stringify({
+				v: 2,
+				data: { id: BOARD_ID, version: 1, products: [{ id: "p-1", name: "Ghost shrimp" }] },
+				updatedAt: 1,
+			}),
+		},
+		network: catalogRoutes({ seed: products, readDelay: 2000 }),
+	});
+
+	// The stored product has no price, so it never paints and the entry is gone before the refetch.
+	expect(app.texts()).not.toContain("Ghost shrimp");
+	expect(app.storage()[CATALOG_KEY]).toBeUndefined();
+	await app.clock?.runFor(2500);
+	await app.waitFor("text:Java moss");
+	expect(app.texts()).not.toContain("Ghost shrimp");
 	expect(storedEnvelope(app).data).toEqual({ id: BOARD_ID, version: 1, products });
 });
 

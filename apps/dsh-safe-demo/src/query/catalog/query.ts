@@ -1,4 +1,5 @@
 import type { QuerySpec } from "../store";
+import { decodeCatalog } from "./decode";
 import { catalogRepository } from "./repository";
 import { CATALOG_KEY, type Catalog, type ShopError } from "./types";
 
@@ -9,6 +10,7 @@ import { CATALOG_KEY, type Catalog, type ShopError } from "./types";
 export const catalogQuery = (): QuerySpec<Catalog, ShopError> => ({
 	key: CATALOG_KEY,
 	run: catalogRepository.load,
+	decode: decodeCatalog,
 	staleTime: 0,
 	persist: true,
 });
