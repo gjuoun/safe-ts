@@ -2,9 +2,9 @@
 
 **Private.** Not published yet.
 
-Boundary decoders for `@gjuoun/safe-ts`: four optional validators, each merged into the same lazy
-`Safe` surface. A schema becomes a builder — constructing it does nothing, the validator runs when
-the program is run.
+Boundary decoders for `@gjuoun/safe-ts`: four optional validators, each extending the lazy `Safe`
+surface with one member of its own. A schema becomes a builder — constructing it does nothing, the
+validator runs when the program is run.
 
 ## The surface
 
@@ -28,15 +28,15 @@ use. Every validator is a peer dependency marked optional in `package.json`.
 | `/arktype` | `Safe.arktype(schema)` | `ArkInvalid` | the `ArkErrors` instance, iterable | `error.path.join(".")` |
 | `/typebox` | `Safe.typebox(schema)` | `TypeBoxInvalid` | `readonly ValueError[]` | `error.path` as typebox reports it, a JSON Pointer |
 
-Importing two subpaths in one program means importing their `Safe` consts under two names, and those
-two names are the *same* object — the core's `Safe` itself. Each subpath's `declare module
-"@gjuoun/safe-ts"` merges its member into `SafeStatics` for the type, and `Object.assign(CoreSafe, { … })`
-returns the core object for the value, so `Safe === CoreSafe`, every core static is an own property of
-the object a caller holds, and destructuring agrees with spreading.
+Each subpath builds its `Safe` with the core's own seam, `Safe.extend(CoreSafe, { <lib> })` — a copy
+whose prototype is the core statics object. So `Safe !== CoreSafe`: every core static is reachable
+through the prototype chain rather than as an own property, `Object.keys(Safe)` is just the member
+the subpath added, and `typeof Safe` is `"object"` — the copy is not a constructor, so
+`new Safe(body)` works only from the core import.
 
-An interface augmentation is program-wide: a program that imports a subpath sees that member on the
-core import too, and loading one subpath does change the object the other sees. That is the same
-progressive type merge `safe-ui` performs, not a wrapper around it.
+Nothing is global. Two subpaths imported in one program are two objects, each seeing only its own
+member; a program that wants both extends again — `Safe.extend(ZodSafe, { typebox })`. No subpath
+augments `SafeStatics`, so the core import never claims a member its value does not have.
 
 There is no root subpath and no shared type: a package-level `Issue`, `Invalid` or `Decode` would be a
 cross-library view, and this package does not ship one.

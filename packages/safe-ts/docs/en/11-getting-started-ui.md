@@ -53,10 +53,10 @@ install both:
 bun add @gjuoun/safe-ts @gjuoun/safe-ui
 ```
 
-`@gjuoun/safe-ui` peers on the core, so there is exactly one `Safe` at runtime.
-Its types augment the core: `Safe.component` exists in the type system only
-after `@gjuoun/safe-ui` has been imported, and the UI entry is the side effect
-that installs it.
+`@gjuoun/safe-ui` peers on the core, so there is exactly one core `Safe` at
+runtime. This package exports its own `Safe` — the core statics extended with
+`component` — so import it from here when you want components; the core import
+never gains the member, and no interface augmentation is involved.
 
 ## The demo, from scratch
 

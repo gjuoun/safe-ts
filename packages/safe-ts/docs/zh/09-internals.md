@@ -136,6 +136,23 @@ const sync = Runtime.runSync(
 的 abort 在区域退出时被看到 —— 结局变 `interrupt`，`die` 保持 `die`。停止是
 signal 协作：body 不听 signal 就继续跑，直到它自己落地。
 
+## `Safe.extend`：一个扩展口，不做全局增强
+
+给静态面加成员的包（`safe-ui` 的 `component`、`safe-decode` 的 `zod`）都走
+`Safe.extend(self, members)`，实现是 `Object.assign(Object.create(self), members)`。
+
+- 结果是一份**副本**，原型是它来自的那个静态对象：`Safe !== CoreSafe`，core 的
+  静态方法走原型链而不是自有属性，`Object.keys(Safe)` 只有该包加的那一项。
+- 副本的 `typeof` 是 `"object"`：它不是构造函数，`new Safe(body)` 只在 core 的
+  import 上可用。
+- 它不是全局的。两个扩展包产出两个对象，各自只看得见自己的成员；两个都要就在
+  上面再 extend 一次。
+- 这套替换了 `declare module "@gjuoun/safe-ts" { interface SafeStatics }` 加
+  `Object.assign(CoreSafe, …)`。接口增强是全程序生效的，于是类型在 core 的
+  import 上宣称有这个成员，而值上只有那个增强模块恰好被加载时才有。类型和值不
+  一致，比少一个成员更糟。
+- `SafeStatics` 仍然是 core `Safe` const 的声明类型。没有东西再增强它。
+
 ## driver
 
 `drive` 泵 generator：同步步骤走同步循环，一旦某个步骤的 promise 是真的就切到异步

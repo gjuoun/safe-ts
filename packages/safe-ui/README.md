@@ -22,19 +22,23 @@ The UI package peers on the core, so exactly one `Safe` exists per process.
 | `store` / `indexArray` | reactive proxies and indexed arrays |
 | `defer` | cleanup registered on the current scope |
 
-## Progressive `Safe.component`
+## One `Safe`, extended — not patched
 
-The types augment the core, so `Safe.component` exists only once this package is imported:
+This package exports its own `Safe`: the core statics extended with one member,
+`Safe.extend(CoreSafe, { component })`. It is a copy, so the core import never gains `component`:
 
 ```ts
-import { Safe } from "@gjuoun/safe-ts";
-// Safe.component is not on the type yet
+import { Safe as CoreSafe } from "@gjuoun/safe-ts";
+import { Safe } from "@gjuoun/safe-ui";
 
-import "@gjuoun/safe-ui";
-// now it is — and the runtime patch is applied by that same import
+Safe.component; // the member this package adds
+Safe !== CoreSafe; // true — core statics resolve through its prototype
+CoreSafe.component; // undefined — nothing was patched
 ```
 
-The UI entry is a real side effect (`sideEffects: ["./dist/ui.js"]`); do not let a bundler drop it.
+Import `Safe` from this package whenever you want components. The UI entry is still a real side
+effect (`sideEffects: ["./dist/ui.js"]`) because it owns the reactive graph — do not let a bundler
+drop it.
 
 ## JSX
 

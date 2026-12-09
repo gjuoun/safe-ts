@@ -154,6 +154,28 @@ the outcome becomes `interrupt`, and a `die` stays a `die`. Stopping is
 signal-cooperative: a body that ignores its signal keeps running until it
 settles.
 
+## `Safe.extend`: one seam, no global augmentation
+
+A package that adds a member to the statics surface (`safe-ui`'s `component`,
+`safe-decode`'s `zod`) goes through `Safe.extend(self, members)`, which is
+`Object.assign(Object.create(self), members)`.
+
+- The result is a **copy** whose prototype is the statics object it came from:
+  `Safe !== CoreSafe`, core statics resolve through the prototype chain instead
+  of being own properties, and `Object.keys(Safe)` is only what the package
+  added.
+- `typeof` the copy is `"object"`: it is not a constructor, so `new Safe(body)`
+  works only from the core import.
+- It is not global. Two packages that extend produce two objects, each seeing
+  only its own member; a program that needs both extends again.
+- This replaced `declare module "@gjuoun/safe-ts" { interface SafeStatics }`
+  plus `Object.assign(CoreSafe, …)`. An interface augmentation is program-wide,
+  so the type claimed the member on the core import while the value only had it
+  if the augmenting module happened to be loaded. A type that disagrees with its
+  value is worse than a missing member.
+- `SafeStatics` remains the declared type of the core `Safe` const. Nothing
+  augments it.
+
 ## The driver
 
 `drive` pumps the generator: sync loop for sync steps, async continuation the
