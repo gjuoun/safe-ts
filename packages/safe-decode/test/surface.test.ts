@@ -84,9 +84,10 @@ describe("zod", () => {
 	});
 
 	test("merges into the one core Safe", () => {
-		expect(ZodSafe).toBe(CoreSafe);
-		expect(Object.hasOwn(ZodSafe, "call")).toBe(true);
+		expect(ZodSafe).not.toBe(CoreSafe);
+		expect(Object.hasOwn(ZodSafe, "call")).toBe(false);
 		expect(Object.hasOwn(ZodSafe, "zod")).toBe(true);
+		expect(typeof ZodSafe.call).toBe("function");
 		expect(Runtime.runSync(ZodSafe.call(() => 1))._tag).toBe("success");
 	});
 });
@@ -165,9 +166,10 @@ describe("valibot", () => {
 	});
 
 	test("merges into the one core Safe", () => {
-		expect(ValibotSafe).toBe(CoreSafe);
-		expect(Object.hasOwn(ValibotSafe, "call")).toBe(true);
+		expect(ValibotSafe).not.toBe(CoreSafe);
+		expect(Object.hasOwn(ValibotSafe, "call")).toBe(false);
 		expect(Object.hasOwn(ValibotSafe, "valibot")).toBe(true);
+		expect(typeof ValibotSafe.call).toBe("function");
 	});
 });
 
@@ -237,9 +239,10 @@ describe("arktype", () => {
 	});
 
 	test("merges into the one core Safe", () => {
-		expect(ArkSafe).toBe(CoreSafe);
-		expect(Object.hasOwn(ArkSafe, "call")).toBe(true);
+		expect(ArkSafe).not.toBe(CoreSafe);
+		expect(Object.hasOwn(ArkSafe, "call")).toBe(false);
 		expect(Object.hasOwn(ArkSafe, "arktype")).toBe(true);
+		expect(typeof ArkSafe.call).toBe("function");
 	});
 });
 
@@ -302,8 +305,9 @@ describe("typebox", () => {
 	});
 
 	test("merges into the one core Safe", () => {
-		expect(TypeBoxSafe).toBe(CoreSafe);
-		expect(Object.hasOwn(TypeBoxSafe, "call")).toBe(true);
+		expect(TypeBoxSafe).not.toBe(CoreSafe);
+		expect(Object.hasOwn(TypeBoxSafe, "call")).toBe(false);
 		expect(Object.hasOwn(TypeBoxSafe, "typebox")).toBe(true);
+		expect(typeof TypeBoxSafe.call).toBe("function");
 	});
 });

@@ -26,12 +26,6 @@ const zod =
 				: CoreSafe.err(ZodInvalid(messageOf(result.error), result.error)),
 		);
 
-declare module "@gjuoun/safe-ts" {
-	interface SafeStatics {
-		readonly zod: typeof zod;
-	}
-}
-
-export const Safe = Object.assign(CoreSafe, { zod });
+export const Safe = CoreSafe.extend(CoreSafe, { zod });
 
 export type Safe<A, E> = CoreSafe<A, E>;

@@ -26,12 +26,6 @@ const typebox =
 				: CoreSafe.err(TypeBoxInvalid(messageOf(errors), errors)),
 		);
 
-declare module "@gjuoun/safe-ts" {
-	interface SafeStatics {
-		readonly typebox: typeof typebox;
-	}
-}
-
-export const Safe = Object.assign(CoreSafe, { typebox });
+export const Safe = CoreSafe.extend(CoreSafe, { typebox });
 
 export type Safe<A, E> = CoreSafe<A, E>;

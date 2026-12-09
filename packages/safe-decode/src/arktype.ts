@@ -25,12 +25,6 @@ const arktype =
 			out instanceof ark.errors ? CoreSafe.err(ArkInvalid(messageOf(out), out)) : CoreSafe.ok(out),
 		);
 
-declare module "@gjuoun/safe-ts" {
-	interface SafeStatics {
-		readonly arktype: typeof arktype;
-	}
-}
-
-export const Safe = Object.assign(CoreSafe, { arktype });
+export const Safe = CoreSafe.extend(CoreSafe, { arktype });
 
 export type Safe<A, E> = CoreSafe<A, E>;

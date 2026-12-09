@@ -25,12 +25,6 @@ const valibot =
 				: CoreSafe.err(ValibotInvalid(messageOf(result.issues), result.issues)),
 		);
 
-declare module "@gjuoun/safe-ts" {
-	interface SafeStatics {
-		readonly valibot: typeof valibot;
-	}
-}
-
-export const Safe = Object.assign(CoreSafe, { valibot });
+export const Safe = CoreSafe.extend(CoreSafe, { valibot });
 
 export type Safe<A, E> = CoreSafe<A, E>;
