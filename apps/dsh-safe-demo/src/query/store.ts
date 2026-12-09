@@ -16,13 +16,18 @@ export interface QueryState<A, E> {
 	readonly updatedAt: number;
 }
 
-export interface QueryOptions {
+export interface QueryOptions<A> {
 	/** How long a settled entry counts as fresh; a fresh entry makes no request. */
 	readonly staleTime?: number;
 	/** How long an entry with no reader stays in memory. */
 	readonly gcTime?: number;
 	/** Restore the last value from `Storage` and write every new one back. */
 	readonly persist?: boolean;
+	/**
+	 * How a persisted value is read back. A persisted entry with no decoder does not restore at
+	 * all: a stored value this build cannot check is not worth painting.
+	 */
+	readonly decode?: (input: unknown) => Safe<A, unknown>;
 }
 
 const DEFAULT_STALE = 0;
@@ -38,6 +43,8 @@ interface Entry<A, E> {
 	settledAt: number;
 	gc: ReturnType<typeof setTimeout> | undefined;
 	persist: boolean;
+	/** The decoder a restore runs; `undefined` means this entry restores nothing. */
+	readonly decode: ((input: unknown) => Safe<A, unknown>) | undefined;
 	/** The restore from `Storage`, while it is in flight: the first load waits for it. */
 	restore: Promise<void> | undefined;
 }
@@ -54,7 +61,7 @@ export interface Query<A, E> {
 }
 
 /** A key, a loader and its options as one value, so a screen never repeats the three. */
-export interface QuerySpec<A, E> extends QueryOptions {
+export interface QuerySpec<A, E> extends QueryOptions<A> {
 	readonly key: QueryKey;
 	readonly run: () => Safe<A, E>;
 }
@@ -71,11 +78,11 @@ export const QUERY_STORE_TAG = Symbol.for("dsh.QueryStore");
 export interface QueryStore {
 	readonly _tag: symbol;
 	useQuery<A, E>(spec: QuerySpec<A, E>): Query<A, E>;
-	useQuery<A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions): Query<A, E>;
+	useQuery<A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions<A>): Query<A, E>;
 	/** Marks every entry under `prefix` (all of them without one) stale and reloads the ones in use. */
 	invalidate(prefix?: QueryKey): void;
 	/** Loads `key` without a reader, so the page that needs it next paints without a spinner. */
-	prefetch<A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions): void;
+	prefetch<A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions<A>): void;
 	/** Reads a cached value without subscribing (the optimistic path's previous value). */
 	getQueryData<A>(key: QueryKey): A | undefined;
 	/** Writes a value into the cache (an optimistic update); the next load overwrites it. */
@@ -137,7 +144,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 	const emplace = <A, E>(
 		key: QueryKey,
 		run: () => Safe<A, E>,
-		options: QueryOptions,
+		options: QueryOptions<A>,
 	): Entry<A, E> => {
 		const id = hash(key);
 		const found = entries.get(id) as Entry<A, E> | undefined;
@@ -156,6 +163,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 			settledAt: 0,
 			gc: undefined,
 			persist: options.persist === true,
+			decode: options.decode,
 			restore: undefined,
 		};
 
@@ -176,8 +184,9 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 			}
 		});
 
-		if (entry.persist) {
-			entry.restore = deps.device.read<A>(id).then((outcome) => {
+		const decode = entry.decode;
+		if (entry.persist && decode !== undefined) {
+			entry.restore = deps.device.read(id, decode).then((outcome) => {
 				entry.restore = undefined;
 				if (outcome.status !== "hit") return;
 				const restored = outcome.entry;
@@ -197,7 +206,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 		return entry;
 	};
 
-	const isFresh = <A, E>(entry: Entry<A, E>, options: QueryOptions): boolean => {
+	const isFresh = <A, E>(entry: Entry<A, E>, options: QueryOptions<A>): boolean => {
 		const stale = options.staleTime ?? DEFAULT_STALE;
 		return entry.settledAt !== 0 && Date.now() - entry.settledAt < stale;
 	};
@@ -206,7 +215,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 	 * Loads when the entry is stale and nothing is in flight. A persisted entry waits for its
 	 * restore first, so a relaunch paints from storage instead of racing a request against it.
 	 */
-	const ensureLoaded = <A, E>(entry: Entry<A, E>, options: QueryOptions): void => {
+	const ensureLoaded = <A, E>(entry: Entry<A, E>, options: QueryOptions<A>): void => {
 		if (entry.source.peek()._tag === "pending") return;
 		const pendingRestore = entry.restore;
 		if (pendingRestore !== undefined) {
@@ -220,7 +229,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 	const useQueryEntry = <A, E>(
 		key: QueryKey,
 		run: () => Safe<A, E>,
-		options?: QueryOptions,
+		options?: QueryOptions<A>,
 	): Query<A, E> => {
 		const settings = options ?? {};
 		const entry = emplace(key, run, settings);
@@ -259,12 +268,12 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 	function useQuery<A, E>(
 		key: QueryKey,
 		run: () => Safe<A, E>,
-		options?: QueryOptions,
+		options?: QueryOptions<A>,
 	): Query<A, E>;
 	function useQuery<A, E>(
 		keyOrSpec: QueryKey | QuerySpec<A, E>,
 		run?: () => Safe<A, E>,
-		options?: QueryOptions,
+		options?: QueryOptions<A>,
 	): Query<A, E> {
 		if (run === undefined) {
 			const spec = keyOrSpec as QuerySpec<A, E>;
@@ -281,7 +290,11 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 		}
 	};
 
-	const prefetch = <A, E>(key: QueryKey, run: () => Safe<A, E>, options?: QueryOptions): void => {
+	const prefetch = <A, E>(
+		key: QueryKey,
+		run: () => Safe<A, E>,
+		options?: QueryOptions<A>,
+	): void => {
 		const settings = options ?? {};
 		ensureLoaded(emplace(key, run, settings), settings);
 	};

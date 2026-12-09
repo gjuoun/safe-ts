@@ -1,6 +1,20 @@
+import { Errors, Safe } from "@gjuoun/safe-ts";
 import type { StorageModule } from "nsh";
 import { expect, test } from "nsh/test";
 import { createDeviceStore, type DeviceStore, type ReadOutcome } from "./device.store";
+import type { Refusal } from "./refusal";
+
+const BoardInvalidError = Errors.define({
+	BoardInvalid: (issues: readonly Refusal[], message: string, raw: unknown) => ({
+		issues,
+		message,
+		raw,
+	}),
+});
+
+const BoardInvalid = BoardInvalidError.BoardInvalid;
+
+type BoardInvalid = ReturnType<typeof BoardInvalidError.BoardInvalid>;
 
 interface FakeOptions {
 	readonly failRead?: boolean;
@@ -41,7 +55,22 @@ const fakeStorage = (initial: Record<string, string> = {}, options: FakeOptions 
 	return { storage, data, calls };
 };
 
-const board = { id: "board-1", count: 2 };
+interface Board {
+	readonly id: string;
+	readonly count: number;
+}
+
+const board: Board = { id: "board-1", count: 2 };
+
+const refusedBoard = (input: unknown): Safe<never, BoardInvalid> =>
+	Safe.err(BoardInvalid([{ path: [], message: "Expected a board" }], "Expected a board", input));
+
+const decodeBoard = (input: unknown): Safe<Board, BoardInvalid> => {
+	if (typeof input !== "object" || input === null || !("id" in input) || !("count" in input))
+		return refusedBoard(input);
+	if (typeof input.id !== "string" || typeof input.count !== "number") return refusedBoard(input);
+	return Safe.ok({ id: input.id, count: input.count });
+};
 
 const storeOver = (fake: ReturnType<typeof fakeStorage>): DeviceStore =>
 	createDeviceStore({ storage: fake.storage, namespace: "dsh-safe-demo", schema: 2 });
@@ -54,7 +83,7 @@ const settle = async (): Promise<void> => {
 test("an absent key is a miss, not an unusable entry", async () => {
 	const fake = fakeStorage();
 	const store = storeOver(fake);
-	const outcome = await store.read("board");
+	const outcome = await store.read("board", decodeBoard);
 	expect(outcome.status).toBe("miss");
 	expect(fake.calls).toEqual([`get:${store.entryKey("board")}`]);
 });
@@ -64,7 +93,7 @@ test("a stored envelope is a hit", async () => {
 		'q:["catalog"]': JSON.stringify({ v: 2, data: board, updatedAt: 7 }),
 	});
 	const store = storeOver(fake);
-	const outcome = await store.read<typeof board>('["catalog"]');
+	const outcome = await store.read('["catalog"]', decodeBoard);
 	expect(outcome.status).toBe("hit");
 	if (outcome.status !== "hit") return;
 	expect(outcome.entry.data.id).toBe("board-1");
@@ -74,7 +103,7 @@ test("a stored envelope is a hit", async () => {
 test("an unparsable envelope is unusable and is evicted once", async () => {
 	const fake = fakeStorage({ 'q:["catalog"]': "not json at all" });
 	const store = storeOver(fake);
-	const outcome: ReadOutcome<typeof board> = await store.read('["catalog"]');
+	const outcome: ReadOutcome<Board> = await store.read('["catalog"]', decodeBoard);
 	expect(outcome).toEqual({ status: "unusable", reason: "unreadable" });
 	await settle();
 	expect(fake.calls.filter((call) => call.startsWith("remove:"))).toEqual([
@@ -86,7 +115,7 @@ test("an unparsable envelope is unusable and is evicted once", async () => {
 test("a read failure is unusable, not miss", async () => {
 	const fake = fakeStorage({}, { failRead: true });
 	const store = storeOver(fake);
-	const outcome = await store.read("board");
+	const outcome = await store.read("board", decodeBoard);
 	expect(outcome).toEqual({ status: "unusable", reason: "unreadable" });
 });
 
@@ -95,7 +124,10 @@ test("an envelope from a newer schema is unusable and is evicted", async () => {
 		'q:["catalog"]': JSON.stringify({ v: 9, data: board, updatedAt: 1 }),
 	});
 	const store = storeOver(fake);
-	expect(await store.read('["catalog"]')).toEqual({ status: "unusable", reason: "too-new" });
+	expect(await store.read('["catalog"]', decodeBoard)).toEqual({
+		status: "unusable",
+		reason: "too-new",
+	});
 	await settle();
 	expect(fake.data.size).toBe(0);
 });
@@ -112,7 +144,7 @@ test("a rejected write stays swallowed with the schema envelope intact", async (
 test("a v1 envelope is read as v2 and rewritten with the version tag", async () => {
 	const fake = fakeStorage({ 'q:["catalog"]': JSON.stringify({ data: board, updatedAt: 1 }) });
 	const store = storeOver(fake);
-	const outcome = await store.read<typeof board>('["catalog"]');
+	const outcome = await store.read('["catalog"]', decodeBoard);
 	expect(outcome.status).toBe("hit");
 	store.write('["catalog"]', board, 1);
 	await settle();
