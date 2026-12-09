@@ -35,13 +35,7 @@ import { setProp, splitProps, type UseDirectiveArg } from "./props.ts";
 import { type RenderInput, type RenderOptions, render } from "./render.ts";
 import { store, unwrap } from "./store.ts";
 
-declare module "@gjuoun/safe-ts" {
-	interface SafeStatics {
-		component: typeof component;
-	}
-}
-
-export const Safe = Object.assign(CoreSafe, { component });
+export const Safe = CoreSafe.extend(CoreSafe, { component });
 
 export type { Computed, Mount, Signal, Task } from "@gjuoun/safe-ts";
 export { batch, computed, signal, task, untrack, watch } from "@gjuoun/safe-ts";

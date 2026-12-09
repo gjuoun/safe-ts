@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { Safe } from "@gjuoun/safe-ts";
 import { Window } from "happy-dom";
-import { mount, signal } from "../src/index.ts";
+import { mount, Safe, signal } from "../src/index.ts";
 
 let window: Window;
 let host: HTMLElement;
