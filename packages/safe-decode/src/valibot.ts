@@ -1,5 +1,6 @@
 import { Safe as CoreSafe, Errors } from "@gjuoun/safe-ts";
 import * as v from "valibot";
+import { type Decoded, decode } from "./decode.ts";
 
 const ValibotInvalidError = Errors.define({
 	ValibotInvalid: (message: string, raw: readonly v.BaseIssue<unknown>[]) => ({ message, raw }),
@@ -16,14 +17,21 @@ const messageOf = (issues: readonly v.BaseIssue<unknown>[]): string =>
 		})
 		.join("; ");
 
-const valibot =
-	<A>(schema: v.GenericSchema<unknown, A>) =>
-	(input: unknown): Safe<A, ValibotInvalid> =>
-		CoreSafe.call(() => v.safeParse(schema, input)).flatMap((result) =>
-			result.success
-				? CoreSafe.ok(result.output)
-				: CoreSafe.err(ValibotInvalid(messageOf(result.issues), result.issues)),
-		);
+const valibot = <A>(schema: v.GenericSchema<unknown, A> | v.GenericSchemaAsync<unknown, A>) => {
+	const toDecoded = (
+		result: v.SafeParseResult<typeof schema>,
+	): Decoded<A, readonly v.BaseIssue<unknown>[]> =>
+		result.success ? { ok: true, value: result.output } : { ok: false, issues: result.issues };
+
+	return decode<A, readonly v.BaseIssue<unknown>[], ValibotInvalid>(
+		(input) =>
+			schema.async
+				? v.safeParseAsync(schema, input).then(toDecoded)
+				: toDecoded(v.safeParse(schema, input)),
+		messageOf,
+		ValibotInvalid,
+	);
+};
 
 export const Safe = CoreSafe.extend(CoreSafe, { valibot });
 

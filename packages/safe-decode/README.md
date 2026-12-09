@@ -51,12 +51,25 @@ to prove it: zero at construction, one at the run.
 A built program is a plain `Safe`, so it composes with everything else in the core — `map`,
 `flatMap`, `Pipe.catchTag`, `Safe.all`, `Safe.try`.
 
+## One boundary per decode
+
+Every subpath goes through the same private helper, `decode(run, message, invalid)`: it puts the
+library's whole call — validation *and* the value it hands back — inside one `Safe.call`, then reads
+the result in a flatMap. A subpath cannot decode outside that boundary, so a transform that throws
+while decoding is the same defect as one that throws while validating.
+
+The helper is also where async lives. valibot's `schema.async` is public, so an async schema is parsed
+with `safeParseAsync` and the program goes async: `Runtime.run` awaits it, `Runtime.runSync` throws
+"went async". Nothing is silently skipped. zod is different — its sync entry throws its own
+"use .parseAsync" error, which becomes a `die`.
+
 ## A library bug is a `die`, not a tag
 
-The non-throwing entry point (`schema.safeParse`, `v.safeParse`, the arktype schema call,
-`Value.Errors`) is invoked inside `Safe.call(fn)` with no error mapper. A thrown exception therefore
-stays a defect: the run is `die` and the library's own exception is the defect. Only a *returned*
-validation failure becomes a `<Library>Invalid` from the flatMap that reads it.
+The whole library call (`schema.safeParse`, `v.safeParse` / `v.safeParseAsync`, the arktype schema
+call, `Value.Errors` plus `Value.Decode`) is invoked inside one `Safe.call(fn)` with no error mapper.
+A thrown exception therefore stays a defect: the run is `die` and the library's own exception is the
+defect. Only a *returned* validation failure becomes a `<Library>Invalid` from the flatMap that reads
+it.
 
 That split is the point. An input the schema rejects is `fail` with a tag you can recover from; a
 crashed or broken validator is `die`, which tells you the program is wrong instead of telling the

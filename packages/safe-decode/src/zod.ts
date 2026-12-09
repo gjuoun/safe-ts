@@ -1,5 +1,6 @@
 import { Safe as CoreSafe, Errors } from "@gjuoun/safe-ts";
 import type { z } from "zod";
+import { decode } from "./decode.ts";
 
 const ZodInvalidError = Errors.define({
 	ZodInvalid: (message: string, raw: z.ZodError) => ({ message, raw }),
@@ -17,14 +18,17 @@ const messageOf = (error: z.ZodError): string =>
 		)
 		.join("; ");
 
-const zod =
-	<A>(schema: z.ZodType<A>) =>
-	(input: unknown): Safe<A, ZodInvalid> =>
-		CoreSafe.call(() => schema.safeParse(input)).flatMap((result) =>
-			result.success
-				? CoreSafe.ok(result.data)
-				: CoreSafe.err(ZodInvalid(messageOf(result.error), result.error)),
-		);
+const zod = <A>(schema: z.ZodType<A>) =>
+	decode<A, z.ZodError, ZodInvalid>(
+		(input) => {
+			const result = schema.safeParse(input);
+			return result.success
+				? { ok: true, value: result.data }
+				: { ok: false, issues: result.error };
+		},
+		messageOf,
+		ZodInvalid,
+	);
 
 export const Safe = CoreSafe.extend(CoreSafe, { zod });
 

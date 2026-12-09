@@ -1,5 +1,6 @@
 import { Safe as CoreSafe, Errors } from "@gjuoun/safe-ts";
 import { type as ark } from "arktype";
+import { decode } from "./decode.ts";
 
 const ArkInvalidError = Errors.define({
 	ArkInvalid: (message: string, raw: InstanceType<typeof ark.errors>) => ({ message, raw }),
@@ -18,12 +19,15 @@ const messageOf = (errors: InstanceType<typeof ark.errors>): string =>
 		})
 		.join("; ");
 
-const arktype =
-	<A>(schema: ArkParse<A>) =>
-	(input: unknown): Safe<A, ArkInvalid> =>
-		CoreSafe.call(() => schema(input)).flatMap((out) =>
-			out instanceof ark.errors ? CoreSafe.err(ArkInvalid(messageOf(out), out)) : CoreSafe.ok(out),
-		);
+const arktype = <A>(schema: ArkParse<A>) =>
+	decode<A, InstanceType<typeof ark.errors>, ArkInvalid>(
+		(input) => {
+			const out = schema(input);
+			return out instanceof ark.errors ? { ok: false, issues: out } : { ok: true, value: out };
+		},
+		messageOf,
+		ArkInvalid,
+	);
 
 export const Safe = CoreSafe.extend(CoreSafe, { arktype });
 

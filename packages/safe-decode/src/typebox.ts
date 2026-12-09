@@ -1,7 +1,8 @@
 import { Safe as CoreSafe, Errors } from "@gjuoun/safe-ts";
-import type { Static, TSchema } from "@sinclair/typebox";
+import type { StaticDecode, TSchema } from "@sinclair/typebox";
 import type { ValueError } from "@sinclair/typebox/errors";
 import { Value } from "@sinclair/typebox/value";
+import { decode } from "./decode.ts";
 
 const TypeBoxInvalidError = Errors.define({
 	TypeBoxInvalid: (message: string, raw: readonly ValueError[]) => ({ message, raw }),
@@ -17,14 +18,17 @@ const messageOf = (errors: readonly ValueError[]): string =>
 		)
 		.join("; ");
 
-const typebox =
-	<S extends TSchema>(schema: S) =>
-	(input: unknown): Safe<Static<S>, TypeBoxInvalid> =>
-		CoreSafe.call(() => [...Value.Errors(schema, input)]).flatMap((errors) =>
-			errors.length === 0
-				? CoreSafe.ok(Value.Decode(schema, input))
-				: CoreSafe.err(TypeBoxInvalid(messageOf(errors), errors)),
-		);
+const typebox = <S extends TSchema>(schema: S) =>
+	decode<StaticDecode<S>, readonly ValueError[], TypeBoxInvalid>(
+		(input) => {
+			const errors = [...Value.Errors(schema, input)];
+			return errors.length === 0
+				? { ok: true, value: Value.Decode(schema, input) }
+				: { ok: false, issues: errors };
+		},
+		messageOf,
+		TypeBoxInvalid,
+	);
 
 export const Safe = CoreSafe.extend(CoreSafe, { typebox });
 
