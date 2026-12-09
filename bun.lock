@@ -13,8 +13,8 @@
     "apps/dsh-safe-demo": {
       "name": "dsh-safe-demo",
       "dependencies": {
-        "@gjuoun/safe-nsh": "file:../../packages/safe-nsh",
-        "@gjuoun/safe-ts": "file:../../packages/safe-ts",
+        "@gjuoun/safe-nsh": "workspace:*",
+        "@gjuoun/safe-ts": "workspace:*",
         "tailwind-variants": "^4.1.0",
       },
       "devDependencies": {
@@ -31,6 +31,30 @@
         "@types/bun": "latest",
         "typescript": "5.9.3",
       },
+    },
+    "packages/safe-decode": {
+      "name": "@gjuoun/safe-decode",
+      "version": "0.3.1",
+      "devDependencies": {
+        "@gjuoun/safe-ts": "workspace:*",
+        "@sinclair/typebox": "^0.34.52",
+        "arktype": "^3.0.5",
+        "valibot": "^1.6.0",
+        "zod": "^4.6.7",
+      },
+      "peerDependencies": {
+        "@gjuoun/safe-ts": "^0.3.1",
+        "@sinclair/typebox": "^0.34.0",
+        "arktype": "^3.0.0",
+        "valibot": "^1.0.0",
+        "zod": "^4.0.0",
+      },
+      "optionalPeers": [
+        "@sinclair/typebox",
+        "arktype",
+        "valibot",
+        "zod",
+      ],
     },
     "packages/safe-nsh": {
       "name": "@gjuoun/safe-nsh",
@@ -95,6 +119,8 @@
 
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.5.10", "", { "os": "win32", "cpu": "x64" }, "sha512-M+2dgBsl3lXRiTfgPVc2p3anS4Tocojke4rzFLScZ2Y/wmF+36dRb1iHCLiyGqOzQGyTplZH1HnEYviiAqi3nA=="],
 
+    "@gjuoun/safe-decode": ["@gjuoun/safe-decode@workspace:packages/safe-decode"],
+
     "@gjuoun/safe-nsh": ["@gjuoun/safe-nsh@workspace:packages/safe-nsh"],
 
     "@gjuoun/safe-ssr": ["@gjuoun/safe-ssr@workspace:packages/safe-ssr"],
@@ -103,6 +129,8 @@
 
     "@gjuoun/safe-ui": ["@gjuoun/safe-ui@workspace:packages/safe-ui"],
 
+    "@sinclair/typebox": ["@sinclair/typebox@0.34.52", "", {}, "sha512-XiMQh7qqVlxZzcVD+kkGMNGMzcTrDMLWI7S4x7z1MkCkbDPrekpZXEUK0eZqZFMuHQg2a2DZOcDIh9o5v3Gonw=="],
+
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 
     "@types/node": ["@types/node@26.6.6", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog=="],
@@ -110,6 +138,8 @@
     "@types/whatwg-mimetype": ["@types/whatwg-mimetype@3.0.2", "", {}, "sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA=="],
 
     "@types/ws": ["@types/ws@8.18.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w=="],
+
+    "arktype": ["arktype@3.0.5", "", { "bin": { "ark": "out/cli.js" } }, "sha512-AnLCiAfDCSBMyQOkei1Zjd7zjICLjZ/0WVCJPiImuriQbW+l8Rd4sCZrdLxoMugKENH/h7Zlm3/G1s3CKIk4CQ=="],
 
     "buffer-image-size": ["buffer-image-size@0.6.4", "", { "dependencies": { "@types/node": "*" } }, "sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ=="],
 
@@ -137,9 +167,13 @@
 
     "undici-types": ["undici-types@8.12.4", "", {}, "sha512-GNCQH3MbVGB8OAVAoTiLH8pu4wx5Ni3DWKpnBzGj3WDsi8EwmK0aOVBooNEt+g5YL1eHPxcS9XUTouwFU6j1kQ=="],
 
+    "valibot": ["valibot@1.6.0", "", { "peerDependencies": { "typescript": ">=5" }, "optionalPeers": ["typescript"] }, "sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ=="],
+
     "whatwg-mimetype": ["whatwg-mimetype@3.0.0", "", {}, "sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q=="],
 
     "ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
+
+    "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "@gjuoun/safe-ts/@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 

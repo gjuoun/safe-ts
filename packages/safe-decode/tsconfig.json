@@ -1,0 +1,9 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"paths": {
+			"@gjuoun/safe-ts": ["../safe-ts/src/index.ts"]
+		}
+	},
+	"include": ["src", "test"]
+}
