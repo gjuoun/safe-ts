@@ -1,6 +1,6 @@
 {
 	"name": "@gjuoun/safe-ui",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"description": "The SAFE ui layer: signal-driven DOM rendering for @gjuoun/safe-ts — no VDOM, lifecycle through Safe.defer and Scope.",
 	"type": "module",
 	"main": "./dist/ui.js",
@@ -43,7 +43,7 @@
 		"prepublishOnly": "bun run check && bun run build"
 	},
 	"peerDependencies": {
-		"@gjuoun/safe-ts": "^0.3.1"
+		"@gjuoun/safe-ts": "^0.4.0"
 	},
 	"devDependencies": {
 		"@gjuoun/safe-ts": "^0.2.0",
