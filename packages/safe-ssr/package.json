@@ -1,6 +1,6 @@
 {
 	"name": "@gjuoun/safe-ssr",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"description": "Server rendering and hydration for @gjuoun/safe-ui — string backend behind host ops, marker grammar, claim-walk hydrate. No VDOM, no diff.",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -33,12 +33,12 @@
 		"prepublishOnly": "bun run check && bun run build"
 	},
 	"peerDependencies": {
-		"@gjuoun/safe-ts": "^0.3.1",
-		"@gjuoun/safe-ui": "^0.3.1"
+		"@gjuoun/safe-ts": "^0.4.0",
+		"@gjuoun/safe-ui": "^0.4.0"
 	},
 	"devDependencies": {
-		"@gjuoun/safe-ts": "^0.3.1",
-		"@gjuoun/safe-ui": "^0.3.1",
+		"@gjuoun/safe-ts": "workspace:*",
+		"@gjuoun/safe-ui": "workspace:*",
 		"happy-dom": "^21.0.4"
 	},
 	"publishConfig": {

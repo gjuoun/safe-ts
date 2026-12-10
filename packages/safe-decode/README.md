@@ -2,8 +2,8 @@
 
 **Private.** Not published yet.
 
-Boundary decoders for `@gjuoun/safe-ts`: four optional validators, each extending the lazy `Safe`
-surface with one member of its own. A schema becomes a builder — constructing it does nothing, the
+Boundary decoders for `@gjuoun/safe-ts`: four optional validators, each activating one member on the
+shared lazy `Safe` surface. A schema becomes a builder — constructing it does nothing, the
 validator runs when the program is run.
 
 ## The surface
@@ -28,15 +28,16 @@ use. Every validator is a peer dependency marked optional in `package.json`.
 | `/arktype` | `Safe.arktype(schema)` | `ArkInvalid` | the `ArkErrors` instance, iterable | `error.path.join(".")` |
 | `/typebox` | `Safe.typebox(schema)` | `TypeBoxInvalid` | `readonly ValueError[]` | `error.path` as typebox reports it, a JSON Pointer |
 
-Each subpath builds its `Safe` with the core's own seam, `Safe.extend(CoreSafe, { <lib> })` — a copy
-whose prototype is the core statics object. So `Safe !== CoreSafe`: every core static is reachable
-through the prototype chain rather than as an own property, `Object.keys(Safe)` is just the member
-the subpath added, and `typeof Safe` is `"object"` — the copy is not a constructor, so
-`new Safe(body)` works only from the core import.
+Each subpath activates its member on the one core `Safe` object: `declare module` augments the
+core's `SafeStatics` seam with the lib-named factory, and the module body runs
+`Object.assign(CoreSafe, { <lib> })`. So `Safe === CoreSafe` — the re-export each subpath ships is
+the same object the core import gives you, and importing the subpath is pure activation.
 
-Nothing is global. Two subpaths imported in one program are two objects, each seeing only its own
-member; a program that wants both extends again — `Safe.extend(ZodSafe, { typebox })`. No subpath
-augments `SafeStatics`, so the core import never claims a member its value does not have.
+Because activation is a module side effect, two subpaths imported in one program compose for free —
+both members land on the same object, and `Safe.zod` and `Safe.valibot` are both typed and both
+present. The discipline that goes with it: import decoder subpaths at the app entry (and in test
+setup), not lazily deep inside the tree. The package marks `sideEffects: true` so a bundler cannot
+drop the activation.
 
 There is no root subpath and no shared type: a package-level `Issue`, `Invalid` or `Decode` would be a
 cross-library view, and this package does not ship one.
@@ -75,20 +76,17 @@ That split is the point. An input the schema rejects is `fail` with a tag you ca
 crashed or broken validator is `die`, which tells you the program is wrong instead of telling the
 caller their payload is invalid.
 
-## The type alias ships with the const
+## Annotations come from the core
 
-Every subpath also exports `Safe<A, E>`, the core's own type under the same name as the const, so one
-import gives a caller both halves:
+The subpaths no longer re-export a `Safe` type alias — annotate with the core's own type, imported
+from `@gjuoun/safe-ts`; the augmentation makes the factory visible on it:
 
 ```ts
-import { Safe, type ZodInvalid } from "@gjuoun/safe-decode/zod";
-
-const User = Safe.zod(UserSchema);
+import { type Safe } from "@gjuoun/safe-ts";
+import { type ZodInvalid } from "@gjuoun/safe-decode/zod";
 
 const decode: (input: unknown) => Safe<User, ZodInvalid> = User;
 ```
-
-It names the core's `Safe` — the alias is not a view, and it costs no runtime bytes.
 
 ## Nothing is normalized — read `raw`
 

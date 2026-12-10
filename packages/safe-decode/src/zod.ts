@@ -30,6 +30,10 @@ const zod = <A>(schema: z.ZodType<A>) =>
 		ZodInvalid,
 	);
 
-export const Safe = CoreSafe.extend(CoreSafe, { zod });
+declare module "@gjuoun/safe-ts" {
+	interface SafeStatics {
+		zod: typeof zod;
+	}
+}
 
-export type Safe<A, E> = CoreSafe<A, E>;
+export const Safe = Object.assign(CoreSafe, { zod });

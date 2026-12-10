@@ -83,10 +83,11 @@ describe("zod", () => {
 		expect(Runtime.runSync(ZodSafe.zod(boom)("x"))._tag).toBe("die");
 	});
 
-	test("merges into the one core Safe", () => {
-		expect(ZodSafe).not.toBe(CoreSafe);
-		expect(Object.hasOwn(ZodSafe, "call")).toBe(false);
+	test("activates the one core Safe", () => {
+		expect(ZodSafe).toBe(CoreSafe);
+		expect(Object.hasOwn(ZodSafe, "call")).toBe(true);
 		expect(Object.hasOwn(ZodSafe, "zod")).toBe(true);
+		expect(Object.hasOwn(CoreSafe, "zod")).toBe(true);
 		expect(typeof ZodSafe.call).toBe("function");
 		expect(Runtime.runSync(ZodSafe.call(() => 1))._tag).toBe("success");
 	});
@@ -187,10 +188,11 @@ describe("valibot", () => {
 		expect(() => Runtime.runSync(ValibotSafe.valibot(schema)("x"))).toThrow(/went async/);
 	});
 
-	test("merges into the one core Safe", () => {
-		expect(ValibotSafe).not.toBe(CoreSafe);
-		expect(Object.hasOwn(ValibotSafe, "call")).toBe(false);
+	test("activates the one core Safe", () => {
+		expect(ValibotSafe).toBe(CoreSafe);
+		expect(Object.hasOwn(ValibotSafe, "call")).toBe(true);
 		expect(Object.hasOwn(ValibotSafe, "valibot")).toBe(true);
+		expect(Object.hasOwn(CoreSafe, "valibot")).toBe(true);
 		expect(typeof ValibotSafe.call).toBe("function");
 	});
 });
@@ -260,10 +262,11 @@ describe("arktype", () => {
 		expect(Runtime.runSync(ArkSafe.arktype(boom)("x"))._tag).toBe("die");
 	});
 
-	test("merges into the one core Safe", () => {
-		expect(ArkSafe).not.toBe(CoreSafe);
-		expect(Object.hasOwn(ArkSafe, "call")).toBe(false);
+	test("activates the one core Safe", () => {
+		expect(ArkSafe).toBe(CoreSafe);
+		expect(Object.hasOwn(ArkSafe, "call")).toBe(true);
 		expect(Object.hasOwn(ArkSafe, "arktype")).toBe(true);
+		expect(Object.hasOwn(CoreSafe, "arktype")).toBe(true);
 		expect(typeof ArkSafe.call).toBe("function");
 	});
 });
@@ -345,10 +348,11 @@ describe("typebox", () => {
 		expect(Runtime.runSync(TypeBoxSafe.typebox(schema)("abc"))._tag).toBe("die");
 	});
 
-	test("merges into the one core Safe", () => {
-		expect(TypeBoxSafe).not.toBe(CoreSafe);
-		expect(Object.hasOwn(TypeBoxSafe, "call")).toBe(false);
+	test("activates the one core Safe", () => {
+		expect(TypeBoxSafe).toBe(CoreSafe);
+		expect(Object.hasOwn(TypeBoxSafe, "call")).toBe(true);
 		expect(Object.hasOwn(TypeBoxSafe, "typebox")).toBe(true);
+		expect(Object.hasOwn(CoreSafe, "typebox")).toBe(true);
 		expect(typeof TypeBoxSafe.call).toBe("function");
 	});
 });

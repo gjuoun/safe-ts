@@ -83,7 +83,7 @@ schema（`v > 2`）的条目直接丢弃、回到网络读取。条目 key 仍�
 | `src/query/use-mutation.ts` | 一次 `Safe` 程序的 pending / error / success |
 | `packages/safe-nsh` | 组件级桥（独立包 `@gjuoun/safe-nsh`，源码消费）：`useSafe({ fn, onSettle?, auto? })`、`checkState` |
 | `src/store/settings.tsx` | `context()` 提供的外观与计数，经 `persist` 持久化 + `change` 同步 |
-| `src/ui/` | 应用的样式层：`*.tv.ts` 变体表 + 薄组件，只用主题 token；图标只经 `icon.tsx` |
+| `src/ui/` | 应用的样式层：薄组件，`tv` 变体表内联在各组件文件里，只用主题 token；图标只经 `icon.tsx` |
 | `DESIGN.md` | 设计标准、motion token、每个屏的 motion inventory（写代码之前先写） |
 | `bigface.json` | 主题：32 个 shadcn role + 14 个 `theme-*` |
 | `tailwind.css` | 生成物：编辑器镜像 |

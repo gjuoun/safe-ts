@@ -403,10 +403,6 @@ class SafeBase<A, E> {
 	): Safe<readonly B[], E> {
 		return forEach(items, f, options);
 	}
-
-	static extend<S extends object, M extends Record<string, unknown>>(self: S, members: M): S & M {
-		return Object.assign(Object.create(self), members);
-	}
 }
 
 export type SafeBaseStatics = typeof SafeBase;

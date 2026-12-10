@@ -29,6 +29,10 @@ const arktype = <A>(schema: ArkParse<A>) =>
 		ArkInvalid,
 	);
 
-export const Safe = CoreSafe.extend(CoreSafe, { arktype });
+declare module "@gjuoun/safe-ts" {
+	interface SafeStatics {
+		arktype: typeof arktype;
+	}
+}
 
-export type Safe<A, E> = CoreSafe<A, E>;
+export const Safe = Object.assign(CoreSafe, { arktype });

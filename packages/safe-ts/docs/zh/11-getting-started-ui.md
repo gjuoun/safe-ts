@@ -50,9 +50,10 @@ JSX 转换用 TypeScript 自带的 automatic runtime —— 零插件。四个�
 bun add @gjuoun/safe-ts @gjuoun/safe-ui
 ```
 
-`@gjuoun/safe-ui` 以 peer 方式依赖核心，运行时只有一个 core `Safe`。这个包
-导出自己的 `Safe` —— core 的静态面加上 `component` 这一项 —— 要用组件就从这里
-import；core 的 import 永远不会获得这个成员，也不涉及任何接口增强。
+`@gjuoun/safe-ui` 以 peer 方式依赖核心，运行时只有一个 core `Safe`。import
+这个包会在那同一个对象上激活 `component` —— 接口增强加 `Object.assign` —— 所以
+无论从哪个包 import，`Safe` 都是同一个对象。在应用入口 import 一次 UI 包，之后每
+个模块都能看到 `Safe.component`，类型和值都在。
 
 ## 从零跑 demo
 

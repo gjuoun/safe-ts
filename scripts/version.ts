@@ -9,6 +9,7 @@ const manifests = [
 	"packages/safe-ts/package.json",
 	"packages/safe-ui/package.json",
 	"packages/safe-ssr/package.json",
+	"packages/safe-decode/package.json",
 ];
 
 for (const path of manifests) {
