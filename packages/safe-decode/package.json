@@ -1,9 +1,10 @@
 {
 	"name": "@gjuoun/safe-decode",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"private": true,
 	"description": "Optional boundary decoders for @gjuoun/safe-ts: zod, valibot, arktype and typebox, each merged into the same lazy Safe surface as Safe.<lib>(schema) while keeping its own error tag, its own library failure object and its own one-line message. Not published yet.",
 	"type": "module",
+	"sideEffects": true,
 	"exports": {
 		"./zod": {
 			"types": "./src/zod.ts",
@@ -28,7 +29,7 @@
 		"check": "bun run typecheck && bun run test"
 	},
 	"peerDependencies": {
-		"@gjuoun/safe-ts": "^0.3.1",
+		"@gjuoun/safe-ts": "^0.4.0",
 		"@sinclair/typebox": "^0.34.0",
 		"arktype": "^3.0.0",
 		"valibot": "^1.0.0",

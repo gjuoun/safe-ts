@@ -33,6 +33,10 @@ const valibot = <A>(schema: v.GenericSchema<unknown, A> | v.GenericSchemaAsync<u
 	);
 };
 
-export const Safe = CoreSafe.extend(CoreSafe, { valibot });
+declare module "@gjuoun/safe-ts" {
+	interface SafeStatics {
+		valibot: typeof valibot;
+	}
+}
 
-export type Safe<A, E> = CoreSafe<A, E>;
+export const Safe = Object.assign(CoreSafe, { valibot });

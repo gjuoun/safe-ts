@@ -30,6 +30,10 @@ const typebox = <S extends TSchema>(schema: S) =>
 		TypeBoxInvalid,
 	);
 
-export const Safe = CoreSafe.extend(CoreSafe, { typebox });
+declare module "@gjuoun/safe-ts" {
+	interface SafeStatics {
+		typebox: typeof typebox;
+	}
+}
 
-export type Safe<A, E> = CoreSafe<A, E>;
+export const Safe = Object.assign(CoreSafe, { typebox });

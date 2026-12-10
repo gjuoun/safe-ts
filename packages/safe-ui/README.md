@@ -22,23 +22,22 @@ The UI package peers on the core, so exactly one `Safe` exists per process.
 | `store` / `indexArray` | reactive proxies and indexed arrays |
 | `defer` | cleanup registered on the current scope |
 
-## One `Safe`, extended — not patched
+## One `Safe`, activated — not copied
 
-This package exports its own `Safe`: the core statics extended with one member,
-`Safe.extend(CoreSafe, { component })`. It is a copy, so the core import never gains `component`:
+Importing this package installs `component` on the core `Safe` object itself, through the core's
+`SafeStatics` augmentation seam plus `Object.assign`. There is exactly one `Safe` in any program:
 
 ```ts
 import { Safe as CoreSafe } from "@gjuoun/safe-ts";
 import { Safe } from "@gjuoun/safe-ui";
 
-Safe.component; // the member this package adds
-Safe !== CoreSafe; // true — core statics resolve through its prototype
-CoreSafe.component; // undefined — nothing was patched
+Safe === CoreSafe; // true — one object, activated in place
+Safe.component; // the member this package adds, typed through the augmentation
 ```
 
-Import `Safe` from this package whenever you want components. The UI entry is still a real side
-effect (`sideEffects: ["./dist/ui.js"]`) because it owns the reactive graph — do not let a bundler
-drop it.
+Because activation is a module side effect, import this package once at the app entry (and in test
+setup) before anything reads `Safe.component`. The entry is a real side effect
+(`sideEffects: ["./dist/ui.js"]`) — do not let a bundler drop it.
 
 ## JSX
 
