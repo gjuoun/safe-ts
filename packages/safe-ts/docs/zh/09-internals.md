@@ -136,22 +136,24 @@ const sync = Runtime.runSync(
 的 abort 在区域退出时被看到 —— 结局变 `interrupt`，`die` 保持 `die`。停止是
 signal 协作：body 不听 signal 就继续跑，直到它自己落地。
 
-## `Safe.extend`：一个扩展口，不做全局增强
+## 扩展 `Safe`：接口增强加激活
 
-给静态面加成员的包（`safe-ui` 的 `component`、`safe-decode` 的 `zod`）都走
-`Safe.extend(self, members)`，实现是 `Object.assign(Object.create(self), members)`。
+给静态面加成员的包（`safe-ui` 的 `component`、`safe-decode` 的 `zod`）两件
+事一起做：`declare module "@gjuoun/safe-ts" { interface SafeStatics { … } }` 增强
+core 声明的扩展口，模块体再执行 `Object.assign(CoreSafe, { … })` —— 即激活。任何
+程序里只有一个 `Safe` 对象；import 扩展包这个动作就是把成员装到它上面。
 
-- 结果是一份**副本**，原型是它来自的那个静态对象：`Safe !== CoreSafe`，core 的
-  静态方法走原型链而不是自有属性，`Object.keys(Safe)` 只有该包加的那一项。
-- 副本的 `typeof` 是 `"object"`：它不是构造函数，`new Safe(body)` 只在 core 的
-  import 上可用。
-- 它不是全局的。两个扩展包产出两个对象，各自只看得见自己的成员；两个都要就在
-  上面再 extend 一次。
-- 这套替换了 `declare module "@gjuoun/safe-ts" { interface SafeStatics }` 加
-  `Object.assign(CoreSafe, …)`。接口增强是全程序生效的，于是类型在 core 的
-  import 上宣称有这个成员，而值上只有那个增强模块恰好被加载时才有。类型和值不
-  一致，比少一个成员更糟。
-- `SafeStatics` 仍然是 core `Safe` const 的声明类型。没有东西再增强它。
+- `SafeStatics` 就是 core 为此留的空接口扩展口（`interface SafeStatics extends
+  SafeBaseStatics {}`），它存在的意义就是被增强。
+- 只有一个对象，组合就是免费的：同一程序里 import 两个扩展包，两个成员都落在同一
+  个 `Safe` 上，类型和值都在。
+- 代价是纪律。接口增强是全程序生效的，而激活取决于 import 图，于是一个从没加载扩
+  展模块的文件也能通过类型检查。约定：扩展 subpath 在应用入口 import 一次，测试在
+  setup 里 import。扩展包把该模块标为 side effect，bundler 不会把它摇掉。
+- 这套替换了复制式 extend 辅助函数（`Object.assign(Object.create(self), members)`）。
+  副本让每个扩展成为独立对象：静态方法只在原型链上可见，`Object.keys` 看不见 core
+  成员，也没法把两个扩展组合进一个对象。隔离上正确，实践上错误 —— 机制被反转，辅
+  助函数已删除。
 
 ## driver
 

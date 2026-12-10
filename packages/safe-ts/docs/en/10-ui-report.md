@@ -32,7 +32,7 @@ walkthrough is [11-getting-started-ui.md](./11-getting-started-ui.md).
 | `list.ts` | `mapArray(list, mapFn)` — reference-keyed diff, per-item scope, live index; `<For>` wraps it |
 | `context.ts` | `provide`/`use` — context over the ambient scope chain; `contextKey<T>()` |
 | `control.ts` | `Show`/`Switch`/`Match` — branch-lazy conditionals returning accessors |
-| `index.ts` | the `@gjuoun/safe-ui` surface: core `Safe` extended with `component`, plus the signal layer re-exports |
+| `index.ts` | the `@gjuoun/safe-ui` surface: core `Safe` activated with `component`, plus the signal layer re-exports |
 
 ## The semantics in short
 

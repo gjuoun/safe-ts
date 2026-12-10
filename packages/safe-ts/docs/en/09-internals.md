@@ -154,27 +154,30 @@ the outcome becomes `interrupt`, and a `die` stays a `die`. Stopping is
 signal-cooperative: a body that ignores its signal keeps running until it
 settles.
 
-## `Safe.extend`: one seam, no global augmentation
+## Extending `Safe`: augmentation plus activation
 
 A package that adds a member to the statics surface (`safe-ui`'s `component`,
-`safe-decode`'s `zod`) goes through `Safe.extend(self, members)`, which is
-`Object.assign(Object.create(self), members)`.
+`safe-decode`'s `zod`) does two things together: `declare module
+"@gjuoun/safe-ts" { interface SafeStatics { … } }` augments the core's declared
+seam, and the module body runs `Object.assign(CoreSafe, { … })` — activation.
+There is exactly one `Safe` object in any program; importing the extending
+package is what installs the member on it.
 
-- The result is a **copy** whose prototype is the statics object it came from:
-  `Safe !== CoreSafe`, core statics resolve through the prototype chain instead
-  of being own properties, and `Object.keys(Safe)` is only what the package
-  added.
-- `typeof` the copy is `"object"`: it is not a constructor, so `new Safe(body)`
-  works only from the core import.
-- It is not global. Two packages that extend produce two objects, each seeing
-  only its own member; a program that needs both extends again.
-- This replaced `declare module "@gjuoun/safe-ts" { interface SafeStatics }`
-  plus `Object.assign(CoreSafe, …)`. An interface augmentation is program-wide,
-  so the type claimed the member on the core import while the value only had it
-  if the augmenting module happened to be loaded. A type that disagrees with its
-  value is worse than a missing member.
-- `SafeStatics` remains the declared type of the core `Safe` const. Nothing
-  augments it.
+- `SafeStatics` is the empty-interface seam the core exposes for exactly this
+  (`interface SafeStatics extends SafeBaseStatics {}`). It exists to be
+  augmented.
+- One object means composition is free: two extending packages imported in one
+  program both land on the same `Safe`, typed and present.
+- The cost is discipline. Augmentation is program-wide while activation is
+  import-graph-local, so a file that never loads the extending module can still
+  typecheck the member. The convention: import extension subpaths once at the
+  app entry, and in test setup. The extending package marks the module as a
+  side effect so a bundler cannot drop it.
+- This replaced a copy-on-extend helper (`Object.assign(Object.create(self),
+  members)`). The copy made each extension a distinct object: statics visible
+  only through the prototype chain, `Object.keys` blind to core members, and
+  no way to compose two extensions into one object. Correct-by-isolation, wrong
+  in practice — the mechanism was inverted and the helper deleted.
 
 ## The driver
 
