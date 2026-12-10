@@ -1,7 +1,14 @@
 import { Text, View } from "nsh";
 import type { JSX } from "nsh/jsx-runtime";
 import { tv } from "tailwind-variants/lite";
-import { cardLook } from "./card.tv";
+
+const cardLook = {
+	slots: {
+		root: "gap-3 rounded-(--radius) border border-border bg-card p-4",
+		title: "text-base font-semibold text-card-foreground",
+		description: "text-sm text-muted-foreground",
+	},
+} as const;
 
 const card = tv(cardLook);
 
