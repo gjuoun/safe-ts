@@ -14,7 +14,7 @@ type Manifest = {
 const core: Manifest = await Bun.file("packages/safe-ts/package.json").json();
 const ui: Manifest = await Bun.file("packages/safe-ui/package.json").json();
 const ssr: Manifest = await Bun.file("packages/safe-ssr/package.json").json();
-const decode: Manifest = await Bun.file("packages/safe-decode/package.json").json();
+const adapters: Manifest = await Bun.file("packages/safe-adapters/package.json").json();
 
 if (core.exports?.["./ui"] !== undefined)
 	fail("the core still exports ./ui — two copies could ship");
@@ -81,18 +81,18 @@ if (hydrateJs.includes("class SafeBase"))
 if (!hydrateJs.includes('from "@gjuoun/safe-ui"'))
 	fail("the hydrate bundle does not import the ui package");
 
-if (decode.peerDependencies?.["@gjuoun/safe-ts"] === undefined)
-	fail("the decode package has no peer dependency on the core");
+if (adapters.peerDependencies?.["@gjuoun/safe-ts"] === undefined)
+	fail("the adapters package has no peer dependency on the core");
 for (const subpath of ["./zod", "./valibot", "./arktype", "./typebox"]) {
-	if (decode.exports?.[subpath] === undefined)
-		fail(`the decode package is missing the ${subpath} export`);
+	if (adapters.exports?.[subpath] === undefined)
+		fail(`the adapters package is missing the ${subpath} export`);
 }
-if (decode.version !== core.version)
-	fail(`versions disagree: core ${core.version}, decode ${decode.version}`);
-const decodePeer = decode.peerDependencies?.["@gjuoun/safe-ts"];
-if (decodePeer !== `^${decode.version}`)
-	fail(`the decode peer range ${decodePeer} does not match its version ${decode.version}`);
-if (decode.sideEffects !== true)
-	fail("the decode package must declare sideEffects true for validator activation");
+if (adapters.version !== core.version)
+	fail(`versions disagree: core ${core.version}, adapters ${adapters.version}`);
+const adaptersPeer = adapters.peerDependencies?.["@gjuoun/safe-ts"];
+if (adaptersPeer !== `^${adapters.version}`)
+	fail(`the adapters peer range ${adaptersPeer} does not match its version ${adapters.version}`);
+if (adapters.sideEffects !== true)
+	fail("the adapters package must declare sideEffects true for validator activation");
 
-console.log("packaging: one core, ui + ssr + decode peer on it, one version, no embedded copy");
+console.log("packaging: one core, ui + ssr + adapters peer on it, one version, no embedded copy");

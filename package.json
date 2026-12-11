@@ -10,7 +10,7 @@
 		"check": "bun run scripts/guardrail.ts",
 		"typecheck": "bun run --filter '*' typecheck",
 		"test": "bun run --filter '*' test",
-		"build": "cd packages/safe-ts && bun run build && cd ../safe-ui && bun run build && cd ../safe-ssr && bun run build && cd ../safe-decode && bun run build",
+		"build": "cd packages/safe-ts && bun run build && cd ../safe-ui && bun run build && cd ../safe-ssr && bun run build && cd ../safe-adapters && bun run build",
 		"lint": "bunx biome check .",
 		"format": "bunx biome check --write .",
 		"version": "bun run scripts/version.ts"

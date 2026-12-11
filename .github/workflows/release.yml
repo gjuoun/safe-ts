@@ -4,8 +4,8 @@ name: release
 # create a GitHub release that lists the PRs merged since the previous tag.
 #
 # Two inputs make it usable for more than the happy path:
-#   package — publish core, ui, decode, both, or all. A single package is the
-#             repair path when one member of the set failed.
+#   package — publish core, ui, adapters, both, or all. A single package is
+#             the repair path when one member of the set failed.
 #   bump    — "none" publishes the version already in the manifests without
 #             bumping or tagging, which is what a repair run needs.
 
@@ -29,7 +29,7 @@ on:
           - both
           - core
           - ui
-          - decode
+          - adapters
         default: all
 
 concurrency:
@@ -136,8 +136,8 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- packages/safe-ts/package.json packages/safe-ui/package.json packages/safe-decode/package.json bun.lock; then
-            git add packages/safe-ts/package.json packages/safe-ui/package.json packages/safe-decode/package.json bun.lock
+          if ! git diff --quiet -- packages/safe-ts/package.json packages/safe-ui/package.json packages/safe-adapters/package.json bun.lock; then
+            git add packages/safe-ts/package.json packages/safe-ui/package.json packages/safe-adapters/package.json bun.lock
             git commit -m "chore(release): $tag [skip ci]"
           fi
           git tag -a "$tag" -m "$tag"
@@ -168,12 +168,12 @@ jobs:
           case "$WHICH" in
             core) publish @gjuoun/safe-ts packages/safe-ts ;;
             ui)    publish @gjuoun/safe-ui packages/safe-ui ;;
-            decode) publish @gjuoun/safe-decode packages/safe-decode ;;
+            adapters) publish @gjuoun/safe-adapters packages/safe-adapters ;;
             both)  publish @gjuoun/safe-ts packages/safe-ts
                    publish @gjuoun/safe-ui packages/safe-ui ;;
             *)     publish @gjuoun/safe-ts packages/safe-ts
                    publish @gjuoun/safe-ui packages/safe-ui
-                   publish @gjuoun/safe-decode packages/safe-decode ;;
+                   publish @gjuoun/safe-adapters packages/safe-adapters ;;
           esac
 
       - name: Push commit and tag

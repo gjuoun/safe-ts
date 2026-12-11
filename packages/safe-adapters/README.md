@@ -1,4 +1,4 @@
-# @gjuoun/safe-decode
+# @gjuoun/safe-adapters
 
 **Private.** Not published yet.
 
@@ -10,7 +10,7 @@ validator runs when the program is run.
 
 ```ts
 import { Runtime } from "@gjuoun/safe-ts";
-import { Safe } from "@gjuoun/safe-decode/zod";
+import { Safe } from "@gjuoun/safe-adapters/zod";
 
 const User = Safe.zod(UserSchema);
 const user = User(payload);
@@ -83,7 +83,7 @@ from `@gjuoun/safe-ts`; the augmentation makes the factory visible on it:
 
 ```ts
 import { type Safe } from "@gjuoun/safe-ts";
-import { type ZodInvalid } from "@gjuoun/safe-decode/zod";
+import { type ZodInvalid } from "@gjuoun/safe-adapters/zod";
 
 const decode: (input: unknown) => Safe<User, ZodInvalid> = User;
 ```
