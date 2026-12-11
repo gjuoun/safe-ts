@@ -26,6 +26,7 @@
 	"files": [
 		"dist",
 		"README.md",
+		"docs",
 		"LICENSE"
 	],
 	"sideEffects": true,
@@ -70,5 +71,14 @@
 	"license": "MIT",
 	"publishConfig": {
 		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/gjuoun/safe-ts.git",
+		"directory": "packages/safe-adapters"
+	},
+	"homepage": "https://github.com/gjuoun/safe-ts#readme",
+	"bugs": {
+		"url": "https://github.com/gjuoun/safe-ts/issues"
 	}
 }

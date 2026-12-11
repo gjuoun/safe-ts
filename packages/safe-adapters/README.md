@@ -28,6 +28,15 @@ use. Every validator is a peer dependency marked optional in `package.json`.
 | `/arktype` | `Safe.arktype(schema)` | `ArkInvalid` | the `ArkErrors` instance, iterable | `error.path.join(".")` |
 | `/typebox` | `Safe.typebox(schema)` | `TypeBoxInvalid` | `readonly ValueError[]` | `error.path` as typebox reports it, a JSON Pointer |
 
+## Reference
+
+One page per adapter, plus the contract they share: [`docs/en/README.md`](./docs/en/README.md).
+
+- [`docs/en/zod.md`](./docs/en/zod.md) — `Safe.zod`, `ZodInvalid`
+- [`docs/en/valibot.md`](./docs/en/valibot.md) — `Safe.valibot`, `ValibotInvalid`
+- [`docs/en/arktype.md`](./docs/en/arktype.md) — `Safe.arktype`, `ArkInvalid`
+- [`docs/en/typebox.md`](./docs/en/typebox.md) — `Safe.typebox`, `TypeBoxInvalid`
+
 Each subpath activates its member on the one core `Safe` object: `declare module` augments the
 core's `SafeStatics` seam with the lib-named factory, and the module body runs
 `Object.assign(CoreSafe, { <lib> })`. So `Safe === CoreSafe` — the re-export each subpath ships is

@@ -32,6 +32,11 @@ for (const [lang, path] of targets) {
 	}
 }
 
+const adaptersDocs = `${root}../safe-adapters/docs/en`;
+for (const file of await readdir(adaptersDocs)) {
+	if (file.endsWith(".md")) targets.push(["adapters", `${adaptersDocs}/${file}`]);
+}
+
 console.log(`doc-check: ${blocks} blocks from docs → ${out}`);
 if (files.length === 0) process.exit(0);
 
@@ -61,6 +66,10 @@ const tsconfig = {
 			"@gjuoun/safe-ssr": [`${root}../safe-ssr/src/index.ts`],
 			"@gjuoun/safe-ssr/markers": [`${root}../safe-ssr/src/markers.ts`],
 			"@gjuoun/safe-ssr/hydrate": [`${root}../safe-ssr/src/hydrate.ts`],
+			"@gjuoun/safe-adapters/zod": [`${root}../safe-adapters/src/zod.ts`],
+			"@gjuoun/safe-adapters/valibot": [`${root}../safe-adapters/src/valibot.ts`],
+			"@gjuoun/safe-adapters/arktype": [`${root}../safe-adapters/src/arktype.ts`],
+			"@gjuoun/safe-adapters/typebox": [`${root}../safe-adapters/src/typebox.ts`],
 		},
 	},
 	include: files,

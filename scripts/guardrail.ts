@@ -11,6 +11,7 @@ const checks: [string, string[]][] = [
 	["packages", ["bun", "run", "--filter", "*", "check"]],
 	["build", ["bun", "run", "build"]],
 	["packaging", ["bun", "scripts/packaging-check.ts"]],
+	["docs", ["bun", "run", "--cwd", "packages/safe-ts", "docs:check"]],
 ];
 
 for (const [label, args] of checks) run(label, args);
