@@ -1,0 +1,14 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"declaration": true,
+		"rewriteRelativeImportExtensions": true,
+		"outDir": "dist",
+		"rootDir": "src",
+		"paths": {
+			"@gjuoun/safe-ts": ["../safe-ts/dist/index.d.ts"]
+		}
+	},
+	"include": ["src"]
+}
