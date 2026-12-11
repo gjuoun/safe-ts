@@ -157,7 +157,7 @@ settles.
 ## Extending `Safe`: augmentation plus activation
 
 A package that adds a member to the statics surface (`safe-ui`'s `component`,
-`safe-decode`'s `zod`) does two things together: `declare module
+`safe-adapters`'s `zod`) does two things together: `declare module
 "@gjuoun/safe-ts" { interface SafeStatics { … } }` augments the core's declared
 seam, and the module body runs `Object.assign(CoreSafe, { … })` — activation.
 There is exactly one `Safe` object in any program; importing the extending

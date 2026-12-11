@@ -138,7 +138,7 @@ signal 协作：body 不听 signal 就继续跑，直到它自己落地。
 
 ## 扩展 `Safe`：接口增强加激活
 
-给静态面加成员的包（`safe-ui` 的 `component`、`safe-decode` 的 `zod`）两件
+给静态面加成员的包（`safe-ui` 的 `component`、`safe-adapters` 的 `zod`）两件
 事一起做：`declare module "@gjuoun/safe-ts" { interface SafeStatics { … } }` 增强
 core 声明的扩展口，模块体再执行 `Object.assign(CoreSafe, { … })` —— 即激活。任何
 程序里只有一个 `Safe` 对象；import 扩展包这个动作就是把成员装到它上面。

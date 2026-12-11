@@ -32,8 +32,8 @@
         "typescript": "5.9.3",
       },
     },
-    "packages/safe-decode": {
-      "name": "@gjuoun/safe-decode",
+    "packages/safe-adapters": {
+      "name": "@gjuoun/safe-adapters",
       "version": "0.4.0",
       "devDependencies": {
         "@gjuoun/safe-ts": "workspace:*",
@@ -119,7 +119,7 @@
 
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.5.10", "", { "os": "win32", "cpu": "x64" }, "sha512-M+2dgBsl3lXRiTfgPVc2p3anS4Tocojke4rzFLScZ2Y/wmF+36dRb1iHCLiyGqOzQGyTplZH1HnEYviiAqi3nA=="],
 
-    "@gjuoun/safe-decode": ["@gjuoun/safe-decode@workspace:packages/safe-decode"],
+    "@gjuoun/safe-adapters": ["@gjuoun/safe-adapters@workspace:packages/safe-adapters"],
 
     "@gjuoun/safe-nsh": ["@gjuoun/safe-nsh@workspace:packages/safe-nsh"],
 
