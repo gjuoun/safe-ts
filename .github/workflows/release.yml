@@ -4,8 +4,8 @@ name: release
 # create a GitHub release that lists the PRs merged since the previous tag.
 #
 # Two inputs make it usable for more than the happy path:
-#   package — publish only the core, only the ui, or both (default). A single
-#             package is the repair path when one half of a pair failed.
+#   package — publish core, ui, decode, both, or all. A single package is the
+#             repair path when one member of the set failed.
 #   bump    — "none" publishes the version already in the manifests without
 #             bumping or tagging, which is what a repair run needs.
 
@@ -25,10 +25,12 @@ on:
         description: "Which package to publish"
         type: choice
         options:
+          - all
           - both
           - core
           - ui
-        default: both
+          - decode
+        default: all
 
 concurrency:
   group: release
@@ -134,8 +136,8 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- packages/safe-ts/package.json packages/safe-ui/package.json bun.lock; then
-            git add packages/safe-ts/package.json packages/safe-ui/package.json bun.lock
+          if ! git diff --quiet -- packages/safe-ts/package.json packages/safe-ui/package.json packages/safe-decode/package.json bun.lock; then
+            git add packages/safe-ts/package.json packages/safe-ui/package.json packages/safe-decode/package.json bun.lock
             git commit -m "chore(release): $tag [skip ci]"
           fi
           git tag -a "$tag" -m "$tag"
@@ -145,11 +147,11 @@ jobs:
       - name: Upgrade npm for trusted publishing
         run: npm install -g npm@latest
 
-      - name: Publish the core, then the ui
+      - name: Publish the core, then its companions
         # Trusted publishing: npm exchanges this job's OIDC token for a publish
         # credential, so no NPM_TOKEN is used. Gates and build already ran above;
         # --ignore-scripts skips the prepublishOnly hook so the build is not repeated.
-        # The ui peers on the core, so the core must land first.
+        # Every companion peers on the core, so the core must land first.
         env:
           WHICH: ${{ inputs.package }}
         run: |
@@ -165,9 +167,13 @@ jobs:
           }
           case "$WHICH" in
             core) publish @gjuoun/safe-ts packages/safe-ts ;;
-            ui)   publish @gjuoun/safe-ui packages/safe-ui ;;
-            *)    publish @gjuoun/safe-ts packages/safe-ts
-                  publish @gjuoun/safe-ui packages/safe-ui ;;
+            ui)    publish @gjuoun/safe-ui packages/safe-ui ;;
+            decode) publish @gjuoun/safe-decode packages/safe-decode ;;
+            both)  publish @gjuoun/safe-ts packages/safe-ts
+                   publish @gjuoun/safe-ui packages/safe-ui ;;
+            *)     publish @gjuoun/safe-ts packages/safe-ts
+                   publish @gjuoun/safe-ui packages/safe-ui
+                   publish @gjuoun/safe-decode packages/safe-decode ;;
           esac
 
       - name: Push commit and tag

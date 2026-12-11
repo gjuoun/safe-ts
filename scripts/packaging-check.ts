@@ -14,6 +14,7 @@ type Manifest = {
 const core: Manifest = await Bun.file("packages/safe-ts/package.json").json();
 const ui: Manifest = await Bun.file("packages/safe-ui/package.json").json();
 const ssr: Manifest = await Bun.file("packages/safe-ssr/package.json").json();
+const decode: Manifest = await Bun.file("packages/safe-decode/package.json").json();
 
 if (core.exports?.["./ui"] !== undefined)
 	fail("the core still exports ./ui — two copies could ship");
@@ -38,11 +39,11 @@ const jsxRuntime = await Bun.file("packages/safe-ui/dist/jsx-runtime.js").text()
 if (jsxRuntime.includes("ambient scope"))
 	fail("jsx-runtime.js carries its own reactive graph — it must re-export ui.js");
 if (!jsxRuntime.includes('from "./ui.js"'))
-	fail("jsx-runtime.js does not re-export ui.js — two module instances would exist");
+	fail("jsx-runtime.js does not re-export from ui.js — two module instances would exist");
 
 const jsxDevRuntime = await Bun.file("packages/safe-ui/dist/jsx-dev-runtime.js").text();
 if (!jsxDevRuntime.includes('from "./ui.js"'))
-	fail("jsx-dev-runtime.js does not re-export ui.js — two module instances would exist");
+	fail("jsx-dev-runtime.js does not re-export from ui.js — two module instances would exist");
 if (!/\bjsxDEV\b/.test(jsxDevRuntime))
 	fail(
 		"jsx-dev-runtime.js drops the jsxDEV binding — dev JSX transforms (vite --jsxDev) cannot resolve it",
@@ -80,4 +81,18 @@ if (hydrateJs.includes("class SafeBase"))
 if (!hydrateJs.includes('from "@gjuoun/safe-ui"'))
 	fail("the hydrate bundle does not import the ui package");
 
-console.log("packaging: one core, ui + ssr peer on it, one version, no embedded copy");
+if (decode.peerDependencies?.["@gjuoun/safe-ts"] === undefined)
+	fail("the decode package has no peer dependency on the core");
+for (const subpath of ["./zod", "./valibot", "./arktype", "./typebox"]) {
+	if (decode.exports?.[subpath] === undefined)
+		fail(`the decode package is missing the ${subpath} export`);
+}
+if (decode.version !== core.version)
+	fail(`versions disagree: core ${core.version}, decode ${decode.version}`);
+const decodePeer = decode.peerDependencies?.["@gjuoun/safe-ts"];
+if (decodePeer !== `^${decode.version}`)
+	fail(`the decode peer range ${decodePeer} does not match its version ${decode.version}`);
+if (decode.sideEffects !== true)
+	fail("the decode package must declare sideEffects true for validator activation");
+
+console.log("packaging: one core, ui + ssr + decode peer on it, one version, no embedded copy");
