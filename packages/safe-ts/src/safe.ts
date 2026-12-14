@@ -833,13 +833,17 @@ export interface RunOptions {
 
 const NO_OPTIONS: RunOptions = {};
 
-export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): Promise<Outcome<A, E>> => {
-	if (options.signal === undefined && options.clock === undefined) {
-		const kind = (safe as { kind?: number }).kind;
-		if (kind === 1 || kind === 2) return Promise.resolve(safe as unknown as Outcome<A, E>);
+export const run = <A, E>(safe: Safe<A, E>, options?: RunOptions): Promise<Outcome<A, E>> => {
+	const kind = (safe as { kind?: number }).kind;
+	if (
+		(kind === 1 || kind === 2) &&
+		(options === undefined || (options.signal === undefined && options.clock === undefined))
+	) {
+		return Promise.resolve(safe as unknown as Outcome<A, E>);
 	}
+	const opts = options ?? NO_OPTIONS;
 	const fn = safe[FN];
-	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
+	if (fn !== undefined && opts.signal === undefined && opts.clock === undefined) {
 		const mapErr = safe[MAP_ERR];
 		let result: unknown;
 		let async: boolean;
@@ -856,27 +860,31 @@ export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): P
 		);
 	}
 	const root = new Scope();
-	const signal = options.signal ?? NEVER_ABORTED;
+	const signal = opts.signal ?? NEVER_ABORTED;
 
 	const exit = exec(safe, {
 		signal,
 		restoreSignal: signal,
 		deferInterrupt: undefined,
 		scope: root,
-		clock: options.clock ?? Clocks.real,
+		clock: opts.clock ?? Clocks.real,
 	});
 	return isThenable(exit)
 		? Promise.resolve(exit).then((o) => root.close(o))
 		: Promise.resolve(root.close(exit));
 };
 
-export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): Outcome<A, E> => {
-	if (options.signal === undefined && options.clock === undefined) {
-		const kind = (safe as { kind?: number }).kind;
-		if (kind === 1 || kind === 2) return safe as unknown as Outcome<A, E>;
+export const runSync = <A, E>(safe: Safe<A, E>, options?: RunOptions): Outcome<A, E> => {
+	const kind = (safe as { kind?: number }).kind;
+	if (
+		(kind === 1 || kind === 2) &&
+		(options === undefined || (options.signal === undefined && options.clock === undefined))
+	) {
+		return safe as unknown as Outcome<A, E>;
 	}
+	const opts = options ?? NO_OPTIONS;
 	const fn = safe[FN];
-	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
+	if (fn !== undefined && opts.signal === undefined && opts.clock === undefined) {
 		let result: unknown;
 		let async: boolean;
 		try {
@@ -889,24 +897,27 @@ export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS
 		return Outcome.succeed(result as Awaited<A>) as Outcome<A, E>;
 	}
 	const root = new Scope();
-	const signal = options.signal ?? NEVER_ABORTED;
+	const signal = opts.signal ?? NEVER_ABORTED;
 	const exit = exec(safe, {
 		signal,
 		restoreSignal: signal,
 		deferInterrupt: undefined,
 		scope: root,
-		clock: options.clock ?? Clocks.real,
+		clock: opts.clock ?? Clocks.real,
 	});
 	if (isThenable(exit)) return asyncProgram();
 	const closed = root.close(exit);
 	return isThenable(closed) ? asyncProgram() : closed;
 };
 
-export const runSyncValue = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): A => {
-	if (options === NO_OPTIONS || (options.signal === undefined && options.clock === undefined)) {
-		const kind = (safe as { kind?: number }).kind;
+export const runSyncValue = <A, E>(safe: Safe<A, E>, options?: RunOptions): A => {
+	const kind = (safe as { kind?: number }).kind;
+	if (
+		(kind === 1 || kind === 2) &&
+		(options === undefined || (options.signal === undefined && options.clock === undefined))
+	) {
 		if (kind === 1) return (safe as unknown as PureSafe<A>).value;
-		if (kind === 2) throw (safe as unknown as FailSafe<E>).error;
+		throw (safe as unknown as FailSafe<E>).error;
 	}
 	const outcome = runSync(safe, options);
 	if (outcome._tag === "success") return outcome.value;
