@@ -8,6 +8,8 @@ name: release
 #             the repair path when one member of the set failed.
 #   bump    — "none" publishes the version already in the manifests without
 #             bumping or tagging, which is what a repair run needs.
+#   prerelease — with bump=prerelease, the identifier (beta/alpha/next);
+#             the version is published under that dist-tag, never latest.
 
 on:
   workflow_dispatch:
@@ -19,6 +21,7 @@ on:
           - patch
           - minor
           - major
+          - prerelease
           - none
         default: patch
       package:
@@ -31,6 +34,15 @@ on:
           - ui
           - adapters
         default: all
+      prerelease:
+        description: "Prerelease identifier (requires bump=prerelease)"
+        type: choice
+        options:
+          - none
+          - beta
+          - alpha
+          - next
+        default: none
 
 concurrency:
   group: release
@@ -113,13 +125,28 @@ jobs:
       - name: Bump version and tag
         env:
           BUMP: ${{ inputs.bump }}
+          PRERELEASE_ID: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           current=$(node -p "require('./packages/safe-ts/package.json').version")
           echo "TAG_CREATED=false" >> "$GITHUB_ENV"
 
+          if [ "$BUMP" = "prerelease" ] && [ "$PRERELEASE_ID" = "none" ]; then
+            echo "bump=prerelease requires a prerelease identifier (beta/alpha/next)" >&2
+            exit 1
+          fi
+          if [ "$BUMP" != "prerelease" ] && [ "$BUMP" != "none" ] && [ "$PRERELEASE_ID" != "none" ]; then
+            echo "prerelease identifier is only valid with bump=prerelease" >&2
+            exit 1
+          fi
+
           if [ "$BUMP" = "none" ]; then
             echo "No bump requested — publishing $current as it stands"
+          elif [ "$BUMP" = "prerelease" ]; then
+            next=$(npx -y semver@7 "$current" -i prerelease --preid "$PRERELEASE_ID")
+            bun run version "$next"
+            bun scripts/packaging-check.ts
+            current="$next"
           else
             next=$(npx -y semver@7 "$current" -i "$BUMP")
             bun run version "$next"
@@ -127,6 +154,20 @@ jobs:
             current="$next"
           fi
           echo "VERSION=$current" >> "$GITHUB_ENV"
+          # A prerelease version must never land on latest: derive the
+          # dist-tag from the version suffix itself (0.5.1-beta.0 -> beta),
+          # so even bump=none republishes stay on the right tag.
+          case "$current" in
+            *-*) 
+              pre="${current#*-}"
+              echo "IS_PRERELEASE=true" >> "$GITHUB_ENV"
+              echo "DIST_TAG=${pre%%.*}" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
+              echo "DIST_TAG=latest" >> "$GITHUB_ENV"
+              ;;
+          esac
 
           tag="v$current"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -163,7 +204,7 @@ jobs:
               echo "$pkg@$version is already published — skipping"
               return 0
             fi
-            (cd "$dir" && npm publish --provenance --access public --ignore-scripts)
+            (cd "$dir" && npm publish --provenance --access public --tag "$DIST_TAG" --ignore-scripts)
           }
           case "$WHICH" in
             core) publish @gjuoun/safe-ts packages/safe-ts ;;
@@ -186,4 +227,7 @@ jobs:
         if: env.TAG_CREATED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+        run: |
+          args=(--verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md")
+          if [ "$IS_PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+          gh release create "$TAG" "${args[@]}"
