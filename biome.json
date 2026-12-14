@@ -38,10 +38,6 @@
 	},
 	"overrides": [
 		{
-			"includes": ["packages/safe-ts/src/safe.ts"],
-			"formatter": { "enabled": false }
-		},
-		{
 			"includes": ["test/**"],
 			"linter": {
 				"rules": {
