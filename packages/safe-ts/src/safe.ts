@@ -109,7 +109,7 @@ class SafeBase<A, E> {
 	}
 
 	static err<E>(error: E): Safe<never, E> {
-		return new Safe(() => Outcome.fail(error));
+		return new FailSafe(error);
 	}
 
 	static call<A>(fn: (scheduler: Scheduler) => A | PromiseLike<A>): Safe<Awaited<A>, never>;
@@ -509,9 +509,21 @@ const composeMaps = (first: (value: any) => any, second: (value: any) => any): F
 const appendFresh = <A, E>(source: Safe<any, any>, ops: FusedOp[]): Safe<A, E> =>
 	new FusedSafe(source, ops, ops.length) as unknown as Safe<A, E>;
 
+class FailSafe<E> extends SafeBase<never, E> {
+	readonly outcome: Outcome<never, E>;
+
+	constructor(readonly error: E) {
+		super(() => this.outcome);
+		this.outcome = Outcome.fail(error);
+	}
+}
+
 class PureSafe<A> extends SafeBase<A, never> {
+	readonly outcome: Outcome<A, never>;
+
 	constructor(readonly value: A) {
-		super(() => Outcome.succeed(value));
+		super(() => this.outcome);
+		this.outcome = Outcome.succeed(value);
 	}
 
 	[Symbol.iterator](): Iterator<Safe<A, never>, A, any> {
@@ -762,6 +774,10 @@ export interface RunOptions {
 }
 
 export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Promise<Outcome<A, E>> => {
+	if (options.signal === undefined && options.clock === undefined) {
+		if (safe instanceof PureSafe) return Promise.resolve(safe.outcome as Outcome<A, E>);
+		if (safe instanceof FailSafe) return Promise.resolve(safe.outcome as Outcome<A, E>);
+	}
 	const fn = safe[FN];
 	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
 		const mapErr = safe[MAP_ERR];
@@ -795,6 +811,10 @@ export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Promise<O
 };
 
 export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Outcome<A, E> => {
+	if (options.signal === undefined && options.clock === undefined) {
+		if (safe instanceof PureSafe) return safe.outcome as Outcome<A, E>;
+		if (safe instanceof FailSafe) return safe.outcome as Outcome<A, E>;
+	}
 	const fn = safe[FN];
 	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
 		let result: unknown;
@@ -820,6 +840,18 @@ export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Outco
 	if (isThenable(exit)) return asyncProgram();
 	const closed = root.close(exit);
 	return isThenable(closed) ? asyncProgram() : closed;
+};
+
+export const runSyncValue = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): A => {
+	if (options.signal === undefined && options.clock === undefined) {
+		if (safe instanceof PureSafe) return safe.value;
+		if (safe instanceof FailSafe) {
+			throw new Error("safe-ts: runSyncValue got a non-success outcome", { cause: safe.outcome });
+		}
+	}
+	const outcome = runSync(safe, options);
+	if (outcome._tag === "success") return outcome.value;
+	throw new Error("safe-ts: runSyncValue got a non-success outcome", { cause: outcome });
 };
 
 const asyncProgram = (): never => {
