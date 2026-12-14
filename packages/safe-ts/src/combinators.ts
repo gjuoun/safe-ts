@@ -4,8 +4,10 @@ import { isThenable, Outcome } from "./outcome.ts";
 import { Policy } from "./policy.ts";
 import {
 	appendOp,
+	type Ctx,
 	deriveCtx,
 	exec,
+	execDirect,
 	type FusedOp,
 	NEVER_ABORTED,
 	type Safe,
@@ -193,28 +195,62 @@ export interface ForEachOptions {
 	readonly concurrency?: number;
 }
 
+interface PendingItem<B, E> {
+	readonly pending: PromiseLike<Outcome<B, E>>;
+	readonly index: number;
+}
+
+const drainSync = <A, B, E>(
+	items: readonly A[],
+	f: (item: A, index: number) => Safe<B, E>,
+	ctx: Ctx,
+	results: B[],
+): Outcome<never, E> | PendingItem<B, E> | undefined => {
+	for (let i = 0; i < items.length; i++) {
+		let made: Safe<B, E>;
+		try {
+			made = f(items[i] as A, i);
+		} catch (defect) {
+			return Outcome.die(defect);
+		}
+		const exit = execDirect(made, ctx);
+		if (isThenable(exit)) return { pending: exit, index: i };
+		if (exit._tag !== "success") return exit;
+		results[i] = exit.value;
+	}
+	return undefined;
+};
+
 export const forEach = <A, B, E>(
 	items: readonly A[],
 	f: (item: A, index: number) => Safe<B, E>,
 	options: ForEachOptions = {},
 ): Safe<readonly B[], E> =>
 	sealedSafe<readonly B[], E>((ctx) => {
-		const limit = Math.max(1, options.concurrency ?? items.length);
-		if (limit >= items.length) {
-			const joined = all(items.map((item, i) => f(item, i)) as readonly Safe<B, E>[]) as Safe<
+		const list = items;
+		const work = f;
+		const limit = Math.max(1, options.concurrency ?? list.length);
+		if (limit >= list.length) {
+			const joined = all(list.map((item, i) => work(item, i)) as readonly Safe<B, E>[]) as Safe<
 				readonly B[],
 				E
 			>;
 			return exec(joined, ctx);
 		}
+		const results: B[] = new Array(list.length);
+		const drained = drainSync(list, work, ctx, results);
+		if (drained === undefined) return Outcome.succeed(results);
+		if (!("pending" in drained)) return drained;
+
 		const local = new AbortController();
 		const child = deriveCtx(
 			ctx,
 			undefined,
 			ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
 		);
-		const results: B[] = new Array(items.length);
-		let next = 0;
+		const pending = drained.pending;
+		const pendingIndex = drained.index;
+		let next = pendingIndex + 1;
 		let first: Outcome<never, E> | undefined;
 		const stop = (outcome: Outcome<unknown, E>) => {
 			if (first === undefined) {
@@ -222,29 +258,43 @@ export const forEach = <A, B, E>(
 				local.abort();
 			}
 		};
-
-		const lane = async (): Promise<void> => {
+		const lane = async (initial?: PromiseLike<Outcome<B, E>>, initialIndex = -1): Promise<void> => {
+			let current = initial;
+			let index = initialIndex;
 			while (first === undefined) {
-				const i = next;
-				next += 1;
-				if (i >= items.length) return;
-				let exit: Outcome<B, E> | Promise<Outcome<B, E>>;
-				try {
-					exit = exec(f(items[i] as A, i), child);
-				} catch (defect) {
-					stop(Outcome.die(defect));
-					return;
+				let outcome: Outcome<B, E>;
+				if (current !== undefined) {
+					try {
+						outcome = await current;
+					} catch (defect) {
+						stop(Outcome.die(defect));
+						return;
+					}
+					current = undefined;
+				} else {
+					const i = next;
+					next += 1;
+					if (i >= list.length) return;
+					index = i;
+					let made: Safe<B, E>;
+					try {
+						made = work(list[i] as A, i);
+					} catch (defect) {
+						stop(Outcome.die(defect));
+						return;
+					}
+					const exit = execDirect(made, child);
+					outcome = isThenable(exit) ? await exit : exit;
 				}
-				const outcome = isThenable(exit) ? await exit : exit;
 				if (outcome._tag !== "success") {
 					stop(outcome);
 					return;
 				}
-				results[i] = outcome.value;
+				results[index] = outcome.value;
 			}
 		};
-		const lanes: Promise<void>[] = [];
-		for (let k = 0; k < limit; k++) lanes.push(lane());
+		const lanes: Promise<void>[] = [lane(pending, pendingIndex)];
+		while (lanes.length < limit) lanes.push(lane());
 		return Promise.all(lanes).then(() => first ?? Outcome.succeed(results));
 	});
 
@@ -293,16 +343,18 @@ export function catchTag<const K extends string, B, E2 = never>(
 		});
 }
 
-const mapOp =
-	(f: (a: any) => any): FusedOp =>
-	(outcome) => {
+const mapOp = (f: (a: any) => any): FusedOp => {
+	const op = ((outcome) => {
 		if (outcome._tag !== "success") return outcome;
 		try {
 			return Outcome.succeed(f(outcome.value));
 		} catch (defect) {
 			return Outcome.die(defect);
 		}
-	};
+	}) as FusedOp;
+	op.mapFn = f;
+	return op;
+};
 
 const tapOp =
 	(f: (a: any) => void): FusedOp =>

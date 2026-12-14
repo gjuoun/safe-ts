@@ -1,3 +1,3 @@
-import { run, runSync } from "./safe.ts";
+import { run, runSync, runSyncValue } from "./safe.ts";
 
-export const Runtime = { run, runSync } as const;
+export const Runtime = { run, runSync, runSyncValue } as const;
