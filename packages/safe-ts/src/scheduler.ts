@@ -20,6 +20,70 @@ export interface Scheduler {
 	sleep(ms: number): Promise<void>;
 }
 
+class ForeverScheduler implements Scheduler {
+	readonly signal = NEVER_ABORTED;
+
+	readonly #clock: Clock;
+
+	constructor(clock: Clock) {
+		this.#clock = clock;
+	}
+
+	onCancel(_fn: () => void): () => void {
+		return NOOP;
+	}
+
+	now(): number {
+		return this.#clock.now();
+	}
+
+	sleep(ms: number): Promise<void> {
+		return this.#clock.sleep(ms, NEVER_ABORTED);
+	}
+
+	get idle(): boolean {
+		return true;
+	}
+
+	finish<A, E>(outcome: Outcome<A, E>): Outcome<A, E> {
+		return outcome;
+	}
+
+	settlePending<A, B>(
+		pending: PromiseLike<A>,
+		map: (outcome: Outcome<A, unknown>) => B,
+	): Promise<B> {
+		const settled = pending instanceof Promise ? pending : Promise.resolve(pending);
+		return settled.then(
+			(value) => settleMap(map, Outcome.succeed(value)),
+			(error) => settleMap(map, Outcome.fail(error)),
+		);
+	}
+}
+
+const settleMap = <A, B>(
+	map: (outcome: Outcome<A, unknown>) => B,
+	outcome: Outcome<A, unknown>,
+): B => {
+	try {
+		return map(outcome);
+	} catch (defect) {
+		return map(Outcome.die(defect));
+	}
+};
+
+export const REAL_FOREVER = new ForeverScheduler(Clocks.real);
+const FOREVER_BY_CLOCK = new WeakMap<Clock, ForeverScheduler>();
+
+export const foreverScheduler = (clock: Clock): ForeverScheduler => {
+	if (clock === Clocks.real) return REAL_FOREVER;
+	const known = FOREVER_BY_CLOCK.get(clock);
+	if (known !== undefined) return known;
+	const created = new ForeverScheduler(clock);
+	FOREVER_BY_CLOCK.set(clock, created);
+	return created;
+};
+
 export class CallScheduler implements Scheduler {
 	#callbacks: (() => void)[] | undefined;
 	#onAbort: ((cancelled: Cancelled) => void) | undefined;
