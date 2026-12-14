@@ -13,7 +13,13 @@ import {
 } from "./combinators.ts";
 
 import { isThenable, Outcome } from "./outcome.ts";
-import { CallScheduler, NEVER_ABORTED, type Scheduler } from "./scheduler.ts";
+import {
+	CallScheduler,
+	foreverScheduler,
+	NEVER_ABORTED,
+	REAL_FOREVER,
+	type Scheduler,
+} from "./scheduler.ts";
 import { Scope } from "./scope.ts";
 
 export interface Ctx {
@@ -47,15 +53,48 @@ export const deriveCtx = (
 export type SafeOp<S extends AnySafe = AnySafe> = (safe: S) => AnySafe;
 type AnySafe = Safe<any, any>;
 
+const RUN = Symbol("safe-ts.run");
+const FN: unique symbol = Symbol("safe-ts.fn");
+const MAP_ERR: unique symbol = Symbol("safe-ts.mapErr");
+
+type CallFn = (scheduler: Scheduler) => any;
+
 class SafeBase<A, E> {
-	readonly _tag = "Safe" as const;
+	get _tag(): "Safe" {
+		return "Safe";
+	}
 
 	declare readonly _A: A;
 	declare readonly _E: E;
 
-	constructor(readonly body: (ctx: Ctx) => Outcome<A, E> | Promise<Outcome<A, E>>) {}
+	declare [FN]: CallFn | undefined;
 
-	sealed = false;
+	declare [MAP_ERR]: ((thrown: unknown) => any) | undefined;
+
+	constructor(
+		readonly body: (ctx: Ctx) => Outcome<A, E> | Promise<Outcome<A, E>>,
+		sealed = false,
+		fn?: CallFn,
+		mapErr?: (thrown: unknown) => any,
+	) {
+		this.sealed = sealed;
+		this[FN] = fn;
+		this[MAP_ERR] = mapErr;
+	}
+
+	declare sealed: boolean;
+
+	[RUN](ctx: Ctx): BodyResult<A, E> {
+		const fn = this[FN];
+		if (fn === undefined) return this.body(ctx);
+		return invokeCall(
+			fn,
+			this[MAP_ERR],
+			ctx.signal,
+			ctx.clock,
+			ctx.deferInterrupt === true,
+		) as BodyResult<A, E>;
+	}
 
 	[Symbol.iterator](): Iterator<Safe<A, E>, A, any> {
 		return new SafeIterator(this);
@@ -91,31 +130,7 @@ class SafeBase<A, E> {
 				),
 			);
 		}
-		const hoistedReject = (error: unknown): Outcome<Awaited<A>, E> =>
-			rejectOutcome(error, mapErr) as Outcome<Awaited<A>, E>;
-		const call = new Safe<Awaited<A>, E>((ctx) => {
-			const scheduler = new CallScheduler(ctx.signal, ctx.clock, ctx.deferInterrupt === true);
-			let result: A | PromiseLike<A>;
-			try {
-				result = fn(scheduler);
-			} catch (thrown) {
-				return scheduler.finish(
-					mapErr === undefined ? Outcome.die(thrown) : Outcome.fail(mapErr(thrown)),
-				);
-			}
-			if (!isThenable(result)) return scheduler.finish(Outcome.succeed(result as Awaited<A>));
-
-			const pending = result as PromiseLike<Awaited<A>>;
-			if (scheduler.idle && ctx.signal === NEVER_ABORTED) {
-				return new FastCall<Awaited<A>, E>(pending, hoistedReject) as unknown as Outcome<
-					Awaited<A>,
-					E
-				>;
-			}
-			return scheduler.settlePending(pending, (s) => fromSettled(s, mapErr));
-		});
-		call.sealed = true;
-		return call;
+		return new Safe<Awaited<A>, E>(NO_BODY, true, fn as CallFn, mapErr) as Safe<Awaited<A>, E>;
 	}
 
 	static try<Y extends Yieldable, T>(body: () => Generator<Y, T, any>): Safe<T, YieldError<Y>>;
@@ -410,10 +425,12 @@ export interface SafeStatics extends SafeBaseStatics {}
 export interface Safe<A, E> extends SafeBase<A, E> {}
 export const Safe: SafeStatics = SafeBase as unknown as SafeStatics;
 
-export type FusedOp = (
+export type FusedOp = ((
 	outcome: Outcome<any, any>,
 	ctx: Ctx,
-) => Outcome<any, any> | Promise<Outcome<any, any>>;
+) => Outcome<any, any> | Promise<Outcome<any, any>>) & {
+	mapFn?: (value: any) => any;
+};
 
 const chainOps = (
 	pending: PromiseLike<Outcome<any, any>>,
@@ -459,17 +476,34 @@ class FusedSafe extends SafeBase<any, any> {
 }
 
 export const appendOp = <A, E>(safe: Safe<any, any>, op: FusedOp): Safe<A, E> => {
-	if (safe instanceof FusedSafe) {
-		if (safe.ops.length === safe.count) {
-			safe.ops.push(op);
-		} else {
-			const ops = safe.ops.slice(0, safe.count);
-			ops.push(op);
-			return appendFresh<A, E>(safe.source, ops);
-		}
+	if (!(safe instanceof FusedSafe)) return appendFresh<A, E>(safe, [op]);
+	const count = safe.count;
+	const last = count === 0 ? undefined : safe.ops[count - 1];
+	if (last?.mapFn !== undefined && op.mapFn !== undefined) {
+		const ops = safe.ops.slice(0, count - 1);
+		ops.push(composeMaps(last.mapFn, op.mapFn));
+		return appendFresh<A, E>(safe.source, ops);
+	}
+	if (safe.ops.length === count) {
+		safe.ops.push(op);
 		return appendFresh<A, E>(safe.source, safe.ops);
 	}
-	return appendFresh<A, E>(safe, [op]);
+	const ops = safe.ops.slice(0, count);
+	ops.push(op);
+	return appendFresh<A, E>(safe.source, ops);
+};
+
+const composeMaps = (first: (value: any) => any, second: (value: any) => any): FusedOp => {
+	const op = (outcome: Outcome<any, any>): Outcome<any, any> => {
+		if (outcome._tag !== "success") return outcome;
+		try {
+			return Outcome.succeed(second(first(outcome.value)));
+		} catch (defect) {
+			return Outcome.die(defect);
+		}
+	};
+	op.mapFn = (value: any) => second(first(value));
+	return op;
 };
 
 const appendFresh = <A, E>(source: Safe<any, any>, ops: FusedOp[]): Safe<A, E> =>
@@ -579,10 +613,58 @@ const rejectOutcome = <E>(error: unknown, mapErr?: (thrown: unknown) => E): Outc
 
 type BodyResult<A, E> = Outcome<A, E> | Promise<Outcome<A, E>> | FastCall<A, E>;
 
+const NO_BODY = (): Outcome<never, never> =>
+	Outcome.die(new TypeError("safe-ts: this Safe has no body"));
+
+const callThrown = <E>(thrown: unknown, mapErr?: (thrown: unknown) => E): Outcome<never, E> => {
+	try {
+		return mapErr === undefined ? Outcome.die(thrown) : Outcome.fail(mapErr(thrown));
+	} catch (defect) {
+		return Outcome.die(defect);
+	}
+};
+
+const invokeCall = <A, E>(
+	fn: (scheduler: Scheduler) => A | PromiseLike<A>,
+	mapErr: ((thrown: unknown) => E) | undefined,
+	signal: AbortSignal,
+	clock: Clock,
+	deferInterrupt: boolean,
+): BodyResult<Awaited<A>, E> => {
+	if (signal === NEVER_ABORTED) {
+		const scheduler = foreverScheduler(clock);
+		let result: A | PromiseLike<A>;
+		let async: boolean;
+		try {
+			result = fn(scheduler);
+			async = isThenable(result);
+		} catch (thrown) {
+			return callThrown(thrown, mapErr);
+		}
+		if (!async) return Outcome.succeed(result as Awaited<A>);
+		return new FastCall<Awaited<A>, E>(result as PromiseLike<Awaited<A>>, (error) =>
+			rejectOutcome(error, mapErr),
+		) as unknown as FastCall<Awaited<A>, E>;
+	}
+	const scheduler = new CallScheduler(signal, clock, deferInterrupt);
+	let result: A | PromiseLike<A>;
+	let async: boolean;
+	try {
+		result = fn(scheduler);
+		async = isThenable(result);
+	} catch (thrown) {
+		return scheduler.finish(callThrown(thrown, mapErr));
+	}
+	if (!async) return scheduler.finish(Outcome.succeed(result as Awaited<A>));
+	return scheduler.settlePending(result as PromiseLike<Awaited<A>>, (settled) =>
+		fromSettled(settled, mapErr),
+	);
+};
+
 const runBody = <A, E>(safe: Safe<A, E>, ctx: Ctx): BodyResult<A, E> => {
 	if (ctx.signal.aborted) return Outcome.interrupt();
 	try {
-		return safe.body(ctx) as BodyResult<A, E>;
+		return safe[RUN](ctx);
 	} catch (defect) {
 		return Outcome.die(defect);
 	}
@@ -594,7 +676,56 @@ const fastToOutcome = (fast: FastCall<any, any>): Promise<Outcome<any, any>> =>
 		(error) => fast.onReject(error),
 	);
 
+export const execDirect = <A, E>(
+	safe: Safe<A, E>,
+	ctx: Ctx,
+): Outcome<A, E> | Promise<Outcome<A, E>> => {
+	const fn = safe[FN];
+	if (fn === undefined) return exec(safe, ctx);
+	if (ctx.signal.aborted) return Outcome.interrupt();
+	const mapErr = safe[MAP_ERR];
+	if (ctx.signal === NEVER_ABORTED && ctx.clock === Clocks.real) {
+		let result: unknown;
+		let async: boolean;
+		try {
+			result = fn(REAL_FOREVER);
+			async = isThenable(result);
+		} catch (thrown) {
+			return callThrown(thrown, mapErr) as Outcome<A, E>;
+		}
+		if (!async) return Outcome.succeed(result as A);
+		return fastToOutcome(
+			new FastCall(result as PromiseLike<A>, (error) => rejectOutcome(error, mapErr)) as FastCall<
+				A,
+				E
+			>,
+		);
+	}
+	const direct = invokeCall(
+		fn,
+		mapErr,
+		ctx.signal,
+		ctx.clock,
+		ctx.deferInterrupt === true,
+	) as BodyResult<A, E>;
+	if (isFastCall(direct)) return fastToOutcome(direct);
+	return direct as Outcome<A, E> | Promise<Outcome<A, E>>;
+};
+
 export const exec = <A, E>(safe: Safe<A, E>, ctx: Ctx): Outcome<A, E> | Promise<Outcome<A, E>> => {
+	const fn = safe[FN];
+	if (fn !== undefined) {
+		if (ctx.signal.aborted) return Outcome.interrupt();
+		const direct = invokeCall(
+			fn,
+			safe[MAP_ERR],
+			ctx.signal,
+			ctx.clock,
+			ctx.deferInterrupt === true,
+		) as BodyResult<A, E>;
+		if (isFastCall(direct)) return fastToOutcome(direct);
+		return direct as Outcome<A, E> | Promise<Outcome<A, E>>;
+	}
 	const out = runBody(safe, ctx);
 	if (isFastCall(out)) return fastToOutcome(out);
 	if (!isThenable(out)) return out;
@@ -630,10 +761,24 @@ export interface RunOptions {
 	readonly clock?: Clock;
 }
 
-export const run = async <A, E>(
-	safe: Safe<A, E>,
-	options: RunOptions = {},
-): Promise<Outcome<A, E>> => {
+export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Promise<Outcome<A, E>> => {
+	const fn = safe[FN];
+	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
+		const mapErr = safe[MAP_ERR];
+		let result: unknown;
+		let async: boolean;
+		try {
+			result = fn(REAL_FOREVER);
+			async = isThenable(result);
+		} catch (thrown) {
+			return Promise.resolve(callThrown(thrown, mapErr) as Outcome<A, E>);
+		}
+		if (!async) return Promise.resolve(Outcome.succeed(result as Awaited<A>) as Outcome<A, E>);
+		return Promise.resolve(result as PromiseLike<Awaited<A>>).then(
+			(value) => Outcome.succeed(value) as Outcome<A, E>,
+			(error) => rejectOutcome(error, mapErr) as Outcome<A, E>,
+		);
+	}
 	const root = new Scope();
 	const signal = options.signal ?? NEVER_ABORTED;
 
@@ -644,10 +789,25 @@ export const run = async <A, E>(
 		scope: root,
 		clock: options.clock ?? Clocks.real,
 	});
-	return isThenable(exit) ? exit.then((o) => root.close(o)) : Promise.resolve(root.close(exit));
+	return isThenable(exit)
+		? Promise.resolve(exit).then((o) => root.close(o))
+		: Promise.resolve(root.close(exit));
 };
 
 export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Outcome<A, E> => {
+	const fn = safe[FN];
+	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
+		let result: unknown;
+		let async: boolean;
+		try {
+			result = fn(REAL_FOREVER);
+			async = isThenable(result);
+		} catch (thrown) {
+			return callThrown(thrown, safe[MAP_ERR]) as Outcome<A, E>;
+		}
+		if (async) return asyncProgram();
+		return Outcome.succeed(result as Awaited<A>) as Outcome<A, E>;
+	}
 	const root = new Scope();
 	const signal = options.signal ?? NEVER_ABORTED;
 	const exit = exec(safe, {
