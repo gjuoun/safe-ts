@@ -1,15 +1,20 @@
 import { HTTPException } from "hono/http-exception";
-import type { EnvelopeFailure, ErrorEnvelope, JsonResponse, StatusOf } from "../http/envelope.ts";
-import { cast } from "../lib/cast.ts";
+import {
+	type EnvelopeFailure,
+	type ErrorEnvelope,
+	type JsonResponse,
+	jsonResponse,
+	type StatusOf,
+} from "../http/envelope.ts";
 import { HttpError } from "./http.errors.ts";
 
 type WireVariant = EnvelopeFailure[string];
 
 function entryOf<F extends EnvelopeFailure>(failure: F): [string, WireVariant] {
-	const [code] = Object.keys(failure);
-	if (code === undefined) return ["UNKNOWN", { status: 500, message: "Unknown failure" }];
+	const entry = Object.entries(failure)[0];
+	if (entry === undefined) return ["UNKNOWN", { status: 500, message: "Unknown failure" }];
 
-	return [code, cast<WireVariant>(failure[code])];
+	return entry;
 }
 
 function envelopeOf<F extends EnvelopeFailure>(failure: F): ErrorEnvelope {
@@ -47,8 +52,6 @@ export class HttpFailure<F extends EnvelopeFailure = EnvelopeFailure> extends HT
 	override getResponse(): JsonResponse<ErrorEnvelope, StatusOf<F>> {
 		const [, { status }] = entryOf(this.failure);
 
-		return cast<JsonResponse<ErrorEnvelope, StatusOf<F>>>(
-			Response.json(envelopeOf(this.failure), { status }),
-		);
+		return jsonResponse<ErrorEnvelope, StatusOf<F>>(envelopeOf(this.failure), status);
 	}
 }

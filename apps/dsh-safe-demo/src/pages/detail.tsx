@@ -1,4 +1,4 @@
-import { Safe as S } from "@gjuoun/safe-ts";
+import { Safe } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { nav } from "../nav";
@@ -45,7 +45,7 @@ export function DetailPage(props: { id: string }) {
 	const save = useMutation(
 		(vars: SaveVars) => {
 			const current = queryStore.getQueryData<Catalog>(CATALOG_KEY);
-			if (current === undefined) return S.err(unloadedFailure());
+			if (current === undefined) return Safe.err(unloadedFailure());
 			return catalogRepository.save(replace(current, vars.updated));
 		},
 		{

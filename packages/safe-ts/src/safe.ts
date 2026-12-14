@@ -582,7 +582,10 @@ class PureSafe<A> {
 (PureSafe.prototype as { kind?: number }).kind = 1;
 (FailSafe.prototype as { kind?: number }).kind = 2;
 
-for (const direct of [PureSafe.prototype, FailSafe.prototype] as unknown as Record<string, unknown>[]) {
+for (const direct of [PureSafe.prototype, FailSafe.prototype] as unknown as Record<
+	string,
+	unknown
+>[]) {
 	for (const key of Reflect.ownKeys(SafeBase.prototype)) {
 		if (key === "constructor" || key === "kind" || key in direct) continue;
 		Object.defineProperty(

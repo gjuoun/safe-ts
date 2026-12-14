@@ -1,7 +1,10 @@
 import { Text, View } from "nsh";
-import { Select as Base, type SelectItem } from "nsh/base";
+import type { SelectItem } from "nsh/base";
+import * as BaseModule from "nsh/base";
 import { tv } from "tailwind-variants/lite";
 import { Icon } from "./icon";
+
+const Base = BaseModule.Select;
 
 const selectLook = {
 	slots: {

@@ -1,8 +1,10 @@
 import { Text, View } from "nsh";
-import { Button as Base } from "nsh/base";
+import * as BaseModule from "nsh/base";
 import type { JSX } from "nsh/jsx-runtime";
 import { tv } from "tailwind-variants/lite";
 import { Icon, type IconName } from "./icon";
+
+const Base = BaseModule.Button;
 
 const headerLook = {
 	slots: {

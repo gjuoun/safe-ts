@@ -115,11 +115,11 @@ export const createHttpClient = (options: HttpClientOptions) => {
 				(thrown) => networkFailure(url, thrown),
 			);
 			if (!response.ok) return yield* Safe.err(classify(url, response.status));
-			const body = yield* Safe.call(
+			const body: A = yield* Safe.call(
 				() => response.json(),
 				(thrown) => networkFailure(url, thrown),
 			);
-			return body as A;
+			return body;
 		});
 	};
 

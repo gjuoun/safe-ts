@@ -1,6 +1,8 @@
 import { Text, View } from "nsh";
-import { Switch as Base } from "nsh/base";
+import * as BaseModule from "nsh/base";
 import { tv } from "tailwind-variants/lite";
+
+const Base = BaseModule.Switch;
 
 const switchLook = {
 	slots: {

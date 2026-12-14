@@ -1,6 +1,9 @@
 import { split, Text } from "nsh";
-import { Button as Base, type ButtonProps } from "nsh/base";
+import type { ButtonProps } from "nsh/base";
+import * as BaseModule from "nsh/base";
 import { tv, type VariantProps } from "tailwind-variants/lite";
+
+const Base = BaseModule.Button;
 
 const buttonLook = {
 	slots: {

@@ -1,6 +1,9 @@
 import { split } from "nsh";
-import { Input as Base, type InputProps } from "nsh/base";
+import type { InputProps } from "nsh/base";
+import * as BaseModule from "nsh/base";
 import { tv, type VariantProps } from "tailwind-variants/lite";
+
+const Base = BaseModule.Input;
 
 const inputLook = {
 	base: [

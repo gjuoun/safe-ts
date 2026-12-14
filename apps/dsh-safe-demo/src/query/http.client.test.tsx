@@ -14,11 +14,11 @@ interface Recorded {
 
 const recordingFetch = (responder: (url: string) => Response) => {
 	const calls: Recorded[] = [];
-	const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+	const fetchImpl: typeof fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		const url = String(input);
 		calls.push({ url, init });
 		return responder(url);
-	}) as typeof fetch;
+	};
 	return { fetchImpl, calls };
 };
 

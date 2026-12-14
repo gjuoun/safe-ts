@@ -1,4 +1,5 @@
-import { Safe as CoreSafe, Errors } from "@gjuoun/safe-ts";
+import * as SafeCore from "@gjuoun/safe-ts";
+import { Errors } from "@gjuoun/safe-ts";
 import * as v from "valibot";
 import { type Decoded, decode } from "./decode.ts";
 
@@ -39,4 +40,4 @@ declare module "@gjuoun/safe-ts" {
 	}
 }
 
-export const Safe = Object.assign(CoreSafe, { valibot });
+export const Safe = Object.assign(SafeCore.Safe, { valibot });
