@@ -551,11 +551,9 @@ const appendFresh = <A, E>(source: Safe<any, any>, ops: FusedOp[]): Safe<A, E> =
 	new FusedSafe(source, ops, ops.length) as unknown as Safe<A, E>;
 
 class FailSafe<E> {
-	constructor(readonly error: E) {}
+	readonly _tag = "fail" as const;
 
-	get _tag(): "Safe" {
-		return "Safe";
-	}
+	constructor(readonly error: E) {}
 
 	[RUN](): Outcome<never, E> {
 		return Outcome.fail(this.error);
@@ -563,11 +561,9 @@ class FailSafe<E> {
 }
 
 class PureSafe<A> {
-	constructor(readonly value: A) {}
+	readonly _tag = "success" as const;
 
-	get _tag(): "Safe" {
-		return "Safe";
-	}
+	constructor(readonly value: A) {}
 
 	[RUN](): Outcome<A, never> {
 		return Outcome.succeed(this.value);
@@ -840,12 +836,7 @@ const NO_OPTIONS: RunOptions = {};
 export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): Promise<Outcome<A, E>> => {
 	if (options.signal === undefined && options.clock === undefined) {
 		const kind = (safe as { kind?: number }).kind;
-		if (kind === 1) {
-			return Promise.resolve(Outcome.succeed((safe as unknown as PureSafe<A>).value) as Outcome<A, E>);
-		}
-		if (kind === 2) {
-			return Promise.resolve(Outcome.fail((safe as unknown as FailSafe<E>).error) as Outcome<A, E>);
-		}
+		if (kind === 1 || kind === 2) return Promise.resolve(safe as unknown as Outcome<A, E>);
 	}
 	const fn = safe[FN];
 	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
@@ -882,10 +873,7 @@ export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): P
 export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): Outcome<A, E> => {
 	if (options.signal === undefined && options.clock === undefined) {
 		const kind = (safe as { kind?: number }).kind;
-		if (kind === 1) {
-			return Outcome.succeed((safe as unknown as PureSafe<A>).value) as Outcome<A, E>;
-		}
-		if (kind === 2) return Outcome.fail((safe as unknown as FailSafe<E>).error) as Outcome<A, E>;
+		if (kind === 1 || kind === 2) return safe as unknown as Outcome<A, E>;
 	}
 	const fn = safe[FN];
 	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
