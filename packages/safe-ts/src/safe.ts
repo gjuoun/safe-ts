@@ -53,6 +53,33 @@ export const deriveCtx = (
 export type SafeOp<S extends AnySafe = AnySafe> = (safe: S) => AnySafe;
 type AnySafe = Safe<any, any>;
 
+const SafeRunError = function (this: { cause: unknown }, cause: unknown) {
+	this.cause = cause;
+} as unknown as { new (cause: unknown): Error };
+
+SafeRunError.prototype = Object.create(Error.prototype) as Error;
+SafeRunError.prototype.name = "SafeRunError";
+SafeRunError.prototype.message = "safe-ts: runSyncValue got a non-success outcome";
+
+const FAILURE_CACHE = new WeakMap<object, Error>();
+
+const runFailure = (cause: unknown): never => {
+	if (cause instanceof Error) throw cause;
+	if (typeof cause === "object" && cause !== null) {
+		const cached = FAILURE_CACHE.get(cause);
+		if (cached !== undefined) throw cached;
+		const created = new SafeRunError(cause);
+		FAILURE_CACHE.set(cause, created);
+		throw created;
+	}
+	throw new SafeRunError(cause);
+};
+
+const ERR_CACHE = new WeakMap<object, FailSafe<unknown>>();
+
+const isSafeLike = (value: unknown): value is Safe<any, any> =>
+	value !== null && typeof value === "object" && (value as { kind?: number }).kind !== undefined;
+
 const RUN = Symbol("safe-ts.run");
 const FN: unique symbol = Symbol("safe-ts.fn");
 const MAP_ERR: unique symbol = Symbol("safe-ts.mapErr");
@@ -71,22 +98,29 @@ class SafeBase<A, E> {
 
 	declare [MAP_ERR]: ((thrown: unknown) => any) | undefined;
 
+	readonly body?: (ctx: Ctx) => Outcome<A, E> | Promise<Outcome<A, E>>;
+
 	constructor(
-		readonly body: (ctx: Ctx) => Outcome<A, E> | Promise<Outcome<A, E>>,
+		body?: (ctx: Ctx) => Outcome<A, E> | Promise<Outcome<A, E>>,
 		sealed = false,
 		fn?: CallFn,
 		mapErr?: (thrown: unknown) => any,
 	) {
-		this.sealed = sealed;
-		this[FN] = fn;
-		this[MAP_ERR] = mapErr;
+		if (body !== undefined) this.body = body;
+		if (sealed) this.sealed = true;
+		if (fn !== undefined) this[FN] = fn;
+		if (mapErr !== undefined) this[MAP_ERR] = mapErr;
 	}
 
 	declare sealed: boolean;
 
 	[RUN](ctx: Ctx): BodyResult<A, E> {
 		const fn = this[FN];
-		if (fn === undefined) return this.body(ctx);
+		if (fn === undefined) {
+			const body = this.body;
+			if (body === undefined) return Outcome.die(new TypeError("safe-ts: this Safe has no body"));
+			return body(ctx);
+		}
 		return invokeCall(
 			fn,
 			this[MAP_ERR],
@@ -105,11 +139,18 @@ class SafeBase<A, E> {
 	}
 
 	static ok<A>(value: A): Safe<A, never> {
-		return new PureSafe(value);
+		return new PureSafe(value) as unknown as Safe<A, never>;
 	}
 
 	static err<E>(error: E): Safe<never, E> {
-		return new FailSafe(error);
+		if (typeof error !== "object" || error === null) {
+			return new FailSafe(error) as unknown as Safe<never, E>;
+		}
+		const cached = ERR_CACHE.get(error);
+		if (cached !== undefined) return cached as unknown as Safe<never, E>;
+		const created = new FailSafe(error) as unknown as Safe<never, E>;
+		ERR_CACHE.set(error, created as unknown as FailSafe<unknown>);
+		return created;
 	}
 
 	static call<A>(fn: (scheduler: Scheduler) => A | PromiseLike<A>): Safe<Awaited<A>, never>;
@@ -157,7 +198,7 @@ class SafeBase<A, E> {
 		first: ((outcome: Outcome<unknown, unknown>) => void | PromiseLike<void>) | Safe<A, E>,
 		release?: (resource: A, outcome: Outcome<unknown, unknown>) => void | PromiseLike<void>,
 	): Safe<A, E> | Safe<void, never> {
-		if (first instanceof Safe) {
+		if (isSafeLike(first)) {
 			const acquire = first;
 			const rel = release as (
 				resource: A,
@@ -509,21 +550,27 @@ const composeMaps = (first: (value: any) => any, second: (value: any) => any): F
 const appendFresh = <A, E>(source: Safe<any, any>, ops: FusedOp[]): Safe<A, E> =>
 	new FusedSafe(source, ops, ops.length) as unknown as Safe<A, E>;
 
-class FailSafe<E> extends SafeBase<never, E> {
-	readonly outcome: Outcome<never, E>;
+class FailSafe<E> {
+	constructor(readonly error: E) {}
 
-	constructor(readonly error: E) {
-		super(() => this.outcome);
-		this.outcome = Outcome.fail(error);
+	get _tag(): "Safe" {
+		return "Safe";
+	}
+
+	[RUN](): Outcome<never, E> {
+		return Outcome.fail(this.error);
 	}
 }
 
-class PureSafe<A> extends SafeBase<A, never> {
-	readonly outcome: Outcome<A, never>;
+class PureSafe<A> {
+	constructor(readonly value: A) {}
 
-	constructor(readonly value: A) {
-		super(() => this.outcome);
-		this.outcome = Outcome.succeed(value);
+	get _tag(): "Safe" {
+		return "Safe";
+	}
+
+	[RUN](): Outcome<A, never> {
+		return Outcome.succeed(this.value);
 	}
 
 	[Symbol.iterator](): Iterator<Safe<A, never>, A, any> {
@@ -532,6 +579,21 @@ class PureSafe<A> extends SafeBase<A, never> {
 
 	[Symbol.asyncIterator](): AsyncIterator<Safe<A, never>, A, any> {
 		return new PureAsyncIterator(this.value);
+	}
+}
+
+(SafeBase.prototype as { kind?: number }).kind = 0;
+(PureSafe.prototype as { kind?: number }).kind = 1;
+(FailSafe.prototype as { kind?: number }).kind = 2;
+
+for (const direct of [PureSafe.prototype, FailSafe.prototype] as unknown as Record<string, unknown>[]) {
+	for (const key of Reflect.ownKeys(SafeBase.prototype)) {
+		if (key === "constructor" || key === "kind" || key in direct) continue;
+		Object.defineProperty(
+			direct,
+			key,
+			Object.getOwnPropertyDescriptor(SafeBase.prototype, key) as PropertyDescriptor,
+		);
 	}
 }
 
@@ -773,10 +835,17 @@ export interface RunOptions {
 	readonly clock?: Clock;
 }
 
-export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Promise<Outcome<A, E>> => {
+const NO_OPTIONS: RunOptions = {};
+
+export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): Promise<Outcome<A, E>> => {
 	if (options.signal === undefined && options.clock === undefined) {
-		if (safe instanceof PureSafe) return Promise.resolve(safe.outcome as Outcome<A, E>);
-		if (safe instanceof FailSafe) return Promise.resolve(safe.outcome as Outcome<A, E>);
+		const kind = (safe as { kind?: number }).kind;
+		if (kind === 1) {
+			return Promise.resolve(Outcome.succeed((safe as unknown as PureSafe<A>).value) as Outcome<A, E>);
+		}
+		if (kind === 2) {
+			return Promise.resolve(Outcome.fail((safe as unknown as FailSafe<E>).error) as Outcome<A, E>);
+		}
 	}
 	const fn = safe[FN];
 	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
@@ -810,10 +879,13 @@ export const run = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Promise<O
 		: Promise.resolve(root.close(exit));
 };
 
-export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Outcome<A, E> => {
+export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): Outcome<A, E> => {
 	if (options.signal === undefined && options.clock === undefined) {
-		if (safe instanceof PureSafe) return safe.outcome as Outcome<A, E>;
-		if (safe instanceof FailSafe) return safe.outcome as Outcome<A, E>;
+		const kind = (safe as { kind?: number }).kind;
+		if (kind === 1) {
+			return Outcome.succeed((safe as unknown as PureSafe<A>).value) as Outcome<A, E>;
+		}
+		if (kind === 2) return Outcome.fail((safe as unknown as FailSafe<E>).error) as Outcome<A, E>;
 	}
 	const fn = safe[FN];
 	if (fn !== undefined && options.signal === undefined && options.clock === undefined) {
@@ -842,16 +914,15 @@ export const runSync = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): Outco
 	return isThenable(closed) ? asyncProgram() : closed;
 };
 
-export const runSyncValue = <A, E>(safe: Safe<A, E>, options: RunOptions = {}): A => {
-	if (options.signal === undefined && options.clock === undefined) {
-		if (safe instanceof PureSafe) return safe.value;
-		if (safe instanceof FailSafe) {
-			throw new Error("safe-ts: runSyncValue got a non-success outcome", { cause: safe.outcome });
-		}
+export const runSyncValue = <A, E>(safe: Safe<A, E>, options: RunOptions = NO_OPTIONS): A => {
+	if (options === NO_OPTIONS || (options.signal === undefined && options.clock === undefined)) {
+		const kind = (safe as { kind?: number }).kind;
+		if (kind === 1) return (safe as unknown as PureSafe<A>).value;
+		if (kind === 2) throw (safe as unknown as FailSafe<E>).error;
 	}
 	const outcome = runSync(safe, options);
 	if (outcome._tag === "success") return outcome.value;
-	throw new Error("safe-ts: runSyncValue got a non-success outcome", { cause: outcome });
+	return runFailure(outcome._tag === "fail" ? outcome.error : outcome);
 };
 
 const asyncProgram = (): never => {
@@ -991,6 +1062,6 @@ const closedOutcome = (
 	defect !== undefined && outcome._tag === "success" ? Outcome.die(defect.value) : outcome;
 
 const resolveYield = (y: unknown, ctx: Ctx): BodyResult<unknown, unknown> => {
-	if (y instanceof Safe) return runBody(y, ctx);
+	if (isSafeLike(y)) return runBody(y as Safe<unknown, unknown>, ctx);
 	return Outcome.die(new TypeError("safe-ts: Safe.try yielded a value that is not yieldable"));
 };
