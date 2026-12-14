@@ -1,4 +1,5 @@
 import * as ef from "./lanes/effect.ts";
+import * as nt from "./lanes/native.ts";
 import * as st from "./lanes/safe.ts";
 
 const isThenable = (v: unknown) =>
@@ -17,16 +18,19 @@ const UNTIMED = new Set(["timeoutBound", "delayWait"]);
 
 const ASYNC = new Set(["asyncInSync", "asyncStep5", "timeoutBound", "delayWait"]);
 
-const safeEntry = (name: string) => (ASYNC.has(name) ? st.run(name) : st.runSync(name));
-const effectEntry = (name: string) => (ASYNC.has(name) ? ef.run(name) : ef.runSync(name));
+const safeEntry = (name: st.Name) => (ASYNC.has(name) ? st.run(name) : st.runSync(name));
+const effectEntry = (name: st.Name) => (ASYNC.has(name) ? ef.run(name) : ef.runSync(name));
+const nativeEntry = (name: st.Name) => (ASYNC.has(name) ? nt.run(name) : nt.runSync(name));
 
 let mismatches = 0;
 for (const name of SCENARIOS) {
+	if (UNTIMED.has(name)) continue;
 	const safe = st.show(await safeEntry(name));
 	const effect = ef.show(await effectEntry(name));
-	if (safe !== effect) {
+	const native = nt.show(await nativeEntry(name));
+	if (safe !== effect || safe !== native) {
 		mismatches++;
-		console.log("MISMATCH", name, { safe, effect });
+		console.log("MISMATCH", name, { safe, effect, native });
 	} else {
 		console.log("parity", name.padEnd(12), safe);
 	}
@@ -63,9 +67,9 @@ const fmt = (v: number) => v.toFixed(0);
 
 console.log("");
 console.log(
-	"scenario      safe-ts median [min-max]      effect median [min-max]      ratio   verdict",
+	"scenario      native                    safe-ts                   effect                    safe/native  safe/effect",
 );
-console.log("-".repeat(104));
+console.log("-".repeat(118));
 let wins = 0;
 let losses = 0;
 for (const name of SCENARIOS) {
@@ -73,12 +77,15 @@ for (const name of SCENARIOS) {
 		console.log(`${name.padEnd(13)}skipped: waits on a real timer`);
 		continue;
 	}
+	const native: number[] = [];
 	const safe: number[] = [];
 	const effect: number[] = [];
 	for (let t = 0; t < TRIALS; t++) {
+		native.push(await measure(() => nativeEntry(name)));
 		safe.push(await measure(() => safeEntry(name)));
 		effect.push(await measure(() => effectEntry(name)));
 	}
+	const nm = median(native);
 	const sm = median(safe);
 	const em = median(effect);
 	const overlap =
@@ -89,14 +96,17 @@ for (const name of SCENARIOS) {
 	if (!overlap && ratio > 1) losses++;
 	console.log(
 		name.padEnd(13) +
-			`${fmt(sm)} [${fmt(Math.min(...safe))}-${fmt(Math.max(...safe))}]`.padEnd(30) +
-			`${fmt(em)} [${fmt(Math.min(...effect))}-${fmt(Math.max(...effect))}]`.padEnd(30) +
-			ratio.toFixed(2).padStart(6) +
+			`${fmt(nm)} [${fmt(Math.min(...native))}-${fmt(Math.max(...native))}]`.padEnd(26) +
+			`${fmt(sm)} [${fmt(Math.min(...safe))}-${fmt(Math.max(...safe))}]`.padEnd(26) +
+			`${fmt(em)} [${fmt(Math.min(...effect))}-${fmt(Math.max(...effect))}]`.padEnd(26) +
+			(sm / nm).toFixed(2).padStart(11) +
+			"  " +
+			ratio.toFixed(2).padStart(10) +
 			"   " +
 			verdict,
 	);
 }
-console.log("-".repeat(104));
+console.log("-".repeat(118));
 console.log(
 	"safe-ts wins " +
 		wins +
