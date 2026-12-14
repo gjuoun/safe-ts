@@ -1,5 +1,5 @@
 import { useSafe } from "@gjuoun/safe-nsh";
-import { Safe as S } from "@gjuoun/safe-ts";
+import { Safe } from "@gjuoun/safe-ts";
 import { mount, signal, Text, View } from "nsh";
 import { Button } from "../src/ui/button";
 
@@ -14,24 +14,24 @@ const draft = signal("a");
 function Probe() {
 	const settled = signal("idle");
 	const once = useSafe({
-		fn: () => S.ok("hit"),
+		fn: () => Safe.ok("hit"),
 		onSettle: (mount) => settled.set(`settled:${mount._tag}`),
 	});
 
 	const failing = useSafe({
-		fn: () => S.err({ message: "no good" }),
+		fn: () => Safe.err({ message: "no good" }),
 	});
 
 	const autoCount = signal(0);
 	useSafe({
-		fn: () => S.ok(draft()),
+		fn: () => Safe.ok(draft()),
 		auto: true,
 		onSettle: () => autoCount.set(autoCount() + 1),
 	});
 
 	const afterRun = signal("not-run");
 	const slow = useSafe({
-		fn: () => S.ok("slow-ok"),
+		fn: () => Safe.ok("slow-ok"),
 	});
 
 	return (

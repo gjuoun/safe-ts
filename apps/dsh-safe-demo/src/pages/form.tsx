@@ -1,5 +1,5 @@
 import { checkState, useSafe } from "@gjuoun/safe-nsh";
-import { Safe as S, type Safe } from "@gjuoun/safe-ts";
+import { Safe } from "@gjuoun/safe-ts";
 import { signal, Text, View } from "nsh";
 import { NavPage, type SelectItem } from "nsh/base";
 import { nav } from "../nav";
@@ -35,21 +35,21 @@ const CATEGORIES: readonly SelectItem[] = [
 
 const validateName = (value: string): Safe<string, FormError> =>
 	value.trim().length >= MIN_NAME
-		? S.ok(value.trim())
-		: S.err({ field: "name", message: `at least ${MIN_NAME} characters` });
+		? Safe.ok(value.trim())
+		: Safe.err({ field: "name", message: `at least ${MIN_NAME} characters` });
 
 const validatePrice = (value: string): Safe<number, FormError> => {
 	const parsed = Number(value.trim());
 	return Number.isFinite(parsed) && parsed > 0
-		? S.ok(parsed)
-		: S.err({ field: "price", message: "a price above 0" });
+		? Safe.ok(parsed)
+		: Safe.err({ field: "price", message: "a price above 0" });
 };
 
 /** The board a new product joins; a page never starts a write on a read that never landed. */
 const requireCatalog = (): Safe<Catalog, ShopError> => {
 	const current = queryStore.getQueryData<Catalog>(CATALOG_KEY);
-	if (current === undefined) return S.err(unloadedFailure());
-	return S.ok(current);
+	if (current === undefined) return Safe.err(unloadedFailure());
+	return Safe.ok(current);
 };
 
 const draftName = signal("");
@@ -67,7 +67,7 @@ export function FormPage() {
 
 	const save = useSafe({
 		fn: () =>
-			S.try(function* () {
+			Safe.try(function* () {
 				const name = yield* validateName(draftName());
 				const price = yield* validatePrice(draftPrice());
 				const current = yield* requireCatalog();

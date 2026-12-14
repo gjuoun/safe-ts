@@ -71,6 +71,13 @@ export interface QueryStoreOptions {
 	readonly device: DeviceStore;
 }
 
+const isQuerySpec = <A, E>(value: QueryKey | QuerySpec<A, E>): value is QuerySpec<A, E> =>
+	!Array.isArray(value);
+
+const isUpdater = <A>(
+	update: A | ((previous: A | undefined) => A),
+): update is (previous: A | undefined) => A => typeof update === "function";
+
 /** Registered, so two copies of this module still agree on identity. */
 export const QUERY_STORE_TAG = Symbol.for("dsh.QueryStore");
 
@@ -98,9 +105,25 @@ export interface QueryStore {
  * here, so a second cache (a test's, a second window's) is a second call, not a second module.
  */
 export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
-	const entries = new Map<string, Entry<never, never>>();
+	const entries = new Map<string, unknown>();
 
 	const hash = (key: QueryKey): string => JSON.stringify(key);
+
+	const isEntryOf = <A, E>(value: unknown): value is Entry<A, E> =>
+		typeof value === "object" &&
+		value !== null &&
+		"state" in value &&
+		"source" in value &&
+		"run" in value;
+
+	const entryOf = <A, E>(id: string): Entry<A, E> | undefined => {
+		const found = entries.get(id);
+		return isEntryOf<A, E>(found) ? found : undefined;
+	};
+
+	const storeEntry = <A, E>(entry: Entry<A, E>): void => {
+		entries.set(entry.id, entry);
+	};
 
 	const matches = (key: QueryKey, prefix: QueryKey | undefined): boolean =>
 		prefix === undefined || prefix.every((part, index) => key[index] === part);
@@ -147,7 +170,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 		options: QueryOptions<A>,
 	): Entry<A, E> => {
 		const id = hash(key);
-		const found = entries.get(id) as Entry<A, E> | undefined;
+		const found = entryOf<A, E>(id);
 		if (found !== undefined) return found;
 
 		const program = () => run();
@@ -202,7 +225,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 			});
 		}
 
-		entries.set(id, entry as unknown as Entry<never, never>);
+		storeEntry(entry);
 		return entry;
 	};
 
@@ -275,15 +298,16 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 		run?: () => Safe<A, E>,
 		options?: QueryOptions<A>,
 	): Query<A, E> {
-		if (run === undefined) {
-			const spec = keyOrSpec as QuerySpec<A, E>;
-			return useQueryEntry(spec.key, spec.run, spec);
+		if (isQuerySpec(keyOrSpec)) {
+			return useQueryEntry(keyOrSpec.key, keyOrSpec.run, keyOrSpec);
 		}
-		return useQueryEntry(keyOrSpec as QueryKey, run, options);
+		if (run === undefined) throw new TypeError("useQuery: a key requires its loader");
+		return useQueryEntry(keyOrSpec, run, options);
 	}
 
 	const invalidate = (prefix?: QueryKey): void => {
 		for (const entry of entries.values()) {
+			if (!isEntryOf<never, never>(entry)) continue;
 			if (!matches(entry.key, prefix)) continue;
 			entry.settledAt = 0;
 			if (entry.subs > 0) entry.source.call();
@@ -300,18 +324,15 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 	};
 
 	const getQueryData = <A>(key: QueryKey): A | undefined => {
-		const entry = entries.get(hash(key)) as Entry<A, never> | undefined;
+		const entry = entryOf<A, never>(hash(key));
 		return entry?.state().data;
 	};
 
 	const setQueryData = <A>(key: QueryKey, update: A | ((previous: A | undefined) => A)): void => {
-		const entry = entries.get(hash(key)) as Entry<A, never> | undefined;
+		const entry = entryOf<A, never>(hash(key));
 		if (entry === undefined) return;
 		const current = entry.state();
-		const next =
-			typeof update === "function"
-				? (update as (previous: A | undefined) => A)(current.data)
-				: update;
+		const next = isUpdater(update) ? update(current.data) : update;
 		entry.state.set({
 			status: "success",
 			data: next,
@@ -323,7 +344,7 @@ export const createQueryStore = (deps: QueryStoreOptions): QueryStore => {
 	const removeQuery = (key: QueryKey): void => {
 		const id = hash(key);
 		const entry = entries.get(id);
-		if (entry === undefined) return;
+		if (!isEntryOf<never, never>(entry)) return;
 		if (entry.gc !== undefined) clearTimeout(entry.gc);
 		entries.delete(id);
 		if (entry.persist) deps.device.remove(id);

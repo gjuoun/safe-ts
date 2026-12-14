@@ -33,6 +33,8 @@ export interface Scenario {
 
 type Routes = Record<string, StubResponse | ((request: StubRequest) => StubResponse)>;
 
+const isProductArray = (value: unknown): value is readonly Product[] => Array.isArray(value);
+
 /** Rewrites the products a PUT carries, so a test can prove the screen shows the server's value. */
 const transformed = (
 	body: unknown,
@@ -42,8 +44,8 @@ const transformed = (
 	const data = Reflect.get(body, "data");
 	if (typeof data !== "object" || data === null) return body;
 	const products = Reflect.get(data, "products");
-	if (!Array.isArray(products)) return body;
-	return { data: { products: transform(products as readonly Product[]) } };
+	if (!isProductArray(products)) return body;
+	return { data: { products: transform(products) } };
 };
 
 /** The version a caller named, or the board's own when it named none (a caller with no copy). */

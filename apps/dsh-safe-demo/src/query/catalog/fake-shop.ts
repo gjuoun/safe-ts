@@ -32,12 +32,14 @@ export interface FakeShop {
 /** The fake shop's runtime tag; `Symbol.for` so a duplicated module instance still matches. */
 export const FAKE_SHOP_TAG = Symbol.for("dsh.FakeShop");
 
+const isProductArray = (value: unknown): value is readonly Product[] => Array.isArray(value);
+
 const productsOf = (body: unknown, fallback: readonly Product[]): readonly Product[] => {
 	if (typeof body !== "object" || body === null) return fallback;
 	const data = Reflect.get(body, "data");
 	if (typeof data !== "object" || data === null) return fallback;
 	const products = Reflect.get(data, "products");
-	return Array.isArray(products) ? (products as readonly Product[]) : fallback;
+	return isProductArray(products) ? products : fallback;
 };
 
 export const boardToCatalog = (board: Board): Catalog => ({

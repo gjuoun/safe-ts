@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { type App, createApp } from "../app.ts";
-import { cast } from "../platform/lib/cast.ts";
 
 const BOARD = {
 	name: "Shrimp Lover catalog",
@@ -24,6 +23,8 @@ interface ErrorBody {
 	readonly error: { readonly code: string; readonly message: string };
 }
 
+const bodyOf = <T>(response: Response): Promise<T> => response.json();
+
 const asJson = (body: unknown): RequestInit => ({
 	method: "POST",
 	headers: { "content-type": "application/json" },
@@ -42,7 +43,7 @@ const put = (body: unknown, ifMatch?: string): RequestInit => ({
 async function created(): Promise<{ app: App; id: string }> {
 	const app = createApp();
 	const response = await app.request("/objects", asJson(BOARD));
-	const body = cast<BoardBody>(await response.json());
+	const body = await bodyOf<BoardBody>(response);
 	return { app, id: body.id };
 }
 
@@ -50,7 +51,7 @@ test("POST /objects creates the board at version 1", async () => {
 	const app = createApp();
 	const response = await app.request("/objects", asJson(BOARD));
 	expect(response.status).toBe(201);
-	const body = cast<BoardBody>(await response.json());
+	const body = await bodyOf<BoardBody>(response);
 	expect(body.id).toBe("board-1");
 	expect(body.data.version).toBe(1);
 	expect(body.data.products.length).toBe(1);
@@ -60,7 +61,7 @@ test("GET /objects/{id} reads the board back", async () => {
 	const { app, id } = await created();
 	const response = await app.request(`/objects/${id}`);
 	expect(response.status).toBe(200);
-	const body = cast<BoardBody>(await response.json());
+	const body = await bodyOf<BoardBody>(response);
 	expect(body.data.products[0]?.name).toBe("Blue Dream shrimp");
 });
 
@@ -68,7 +69,7 @@ test("GET /objects/{missing} answers the 404 envelope", async () => {
 	const { app } = await created();
 	const response = await app.request("/objects/nope");
 	expect(response.status).toBe(404);
-	const body = cast<ErrorBody>(await response.json());
+	const body = await bodyOf<ErrorBody>(response);
 	expect(body.success).toBe(false);
 	expect(body.error.code).toBe("OBJECT_NOT_FOUND");
 });
@@ -77,11 +78,11 @@ test("PUT with a stale If-Match answers 409 while the first write bumps the vers
 	const { app, id } = await created();
 	const written = await app.request(`/objects/${id}`, put(BOARD, "1"));
 	expect(written.status).toBe(200);
-	expect(cast<BoardBody>(await written.json()).data.version).toBe(2);
+	expect((await bodyOf<BoardBody>(written)).data.version).toBe(2);
 
 	const stale = await app.request(`/objects/${id}`, put(BOARD, "1"));
 	expect(stale.status).toBe(409);
-	expect(cast<ErrorBody>(await stale.json()).error.code).toBe("PRECONDITION_FAILED");
+	expect((await bodyOf<ErrorBody>(stale)).error.code).toBe("PRECONDITION_FAILED");
 });
 
 test("the preflight for a json write is answered with the CORS headers", async () => {
@@ -112,5 +113,5 @@ test("PUT with no If-Match answers 428", async () => {
 	const { app, id } = await created();
 	const response = await app.request(`/objects/${id}`, put(BOARD));
 	expect(response.status).toBe(428);
-	expect(cast<ErrorBody>(await response.json()).error.code).toBe("PRECONDITION_REQUIRED");
+	expect((await bodyOf<ErrorBody>(response)).error.code).toBe("PRECONDITION_REQUIRED");
 });

@@ -1,4 +1,5 @@
-import { Safe as CoreSafe, Errors } from "@gjuoun/safe-ts";
+import * as SafeCore from "@gjuoun/safe-ts";
+import { Errors } from "@gjuoun/safe-ts";
 import type { StaticDecode, TSchema } from "@sinclair/typebox";
 import type { ValueError } from "@sinclair/typebox/errors";
 import { Value } from "@sinclair/typebox/value";
@@ -36,4 +37,4 @@ declare module "@gjuoun/safe-ts" {
 	}
 }
 
-export const Safe = Object.assign(CoreSafe, { typebox });
+export const Safe = Object.assign(SafeCore.Safe, { typebox });
