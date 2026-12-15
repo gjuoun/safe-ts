@@ -1,5 +1,5 @@
 import type { Host } from "@gjuoun/safe-ui/host";
-import { SComment, SElement, SFrag, SText } from "./snode.ts";
+import { SComment, SElement, SFrag, SRawText, SText } from "./snode.ts";
 
 const serializeStyle = (style: Record<string, unknown>): string => {
 	let out = "";
@@ -60,5 +60,13 @@ export function createStringHost(): Host {
 		applyDirective: (el, arg) => {
 			(el as unknown as SElement).directives.push(arg);
 		},
+	};
+}
+
+export function createServerStringHost(): Host {
+	return {
+		...createStringHost(),
+		rawText: true,
+		createRawText: (data: string) => new SRawText(data) as unknown as Node,
 	};
 }

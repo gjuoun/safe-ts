@@ -38,6 +38,16 @@
 	},
 	"overrides": [
 		{
+			"includes": ["**/safe-ui/benchmark/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"useTemplate": "off"
+					}
+				}
+			}
+		},
+		{
 			"includes": ["test/**"],
 			"linter": {
 				"rules": {

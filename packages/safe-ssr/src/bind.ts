@@ -150,15 +150,15 @@ const describeNode = (node: Node | null): string =>
 
 function adoptElement(token: SElement, el: Element, ctx: Ctx): void {
 	token.bound = el;
-	for (const [name, value] of token.attrs) {
+	for (const [name, value] of token.peekAttrs() ?? []) {
 		if (el.getAttribute(name) !== value) el.setAttribute(name, value);
 	}
-	for (const [key, accessor] of token.accessorProps) {
+	for (const [key, accessor] of token.peekAccessorProps() ?? []) {
 		ctx.disposables.push(ctx.dom.bindProp(el, key, accessor));
 	}
-	for (const [type, listener] of token.listeners) el.addEventListener(type, listener);
-	for (const arg of token.directives) applyDirectiveOn(el, arg);
-	for (const ref of token.refs) applyRefOn(el, ref);
+	for (const [type, listener] of token.peekListeners() ?? []) el.addEventListener(type, listener);
+	for (const arg of token.peekDirectives() ?? []) applyDirectiveOn(el, arg);
+	for (const ref of token.peekRefs() ?? []) applyRefOn(el, ref);
 	let leftover = bindChildren(token.children, el, el.firstChild, ctx);
 	if (leftover !== null) {
 		ctx.misses += 1;
@@ -201,10 +201,10 @@ function materialize(token: SNode, doc: Document): Node {
 		const src = token as SElement;
 		const el = doc.createElement(src.tagName);
 		src.bound = el;
-		for (const [name, value] of src.attrs) el.setAttribute(name, value);
-		for (const [type, listener] of src.listeners) el.addEventListener(type, listener);
-		for (const arg of src.directives) applyDirectiveOn(el, arg);
-		for (const ref of src.refs) applyRefOn(el, ref);
+		for (const [name, value] of src.peekAttrs() ?? []) el.setAttribute(name, value);
+		for (const [type, listener] of src.peekListeners() ?? []) el.addEventListener(type, listener);
+		for (const arg of src.peekDirectives() ?? []) applyDirectiveOn(el, arg);
+		for (const ref of src.peekRefs() ?? []) applyRefOn(el, ref);
 		for (const child of src.children) el.appendChild(materialize(child, doc));
 		return el;
 	}
