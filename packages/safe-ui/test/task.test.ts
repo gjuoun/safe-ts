@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Safe, type Scheduler } from "../src/index.ts";
+import { Safe, type Scheduler } from "@gjuoun/safe-ts";
 import { signal, task, watch } from "../src/signal.ts";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));

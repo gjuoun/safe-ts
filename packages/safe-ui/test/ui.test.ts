@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { type Outcome, Runtime, Safe, signal, watch } from "@gjuoun/safe-ts";
+import { type Outcome, Runtime, Safe } from "@gjuoun/safe-ts";
 import { Window } from "happy-dom";
 import {
 	component,
@@ -18,12 +18,14 @@ import {
 	Show,
 	Switch,
 	setProp,
+	signal,
 	splitProps,
 	store,
 	toNode,
 	uniqueId,
 	unwrap,
 	use,
+	watch,
 } from "../src/index.ts";
 import { jsx } from "../src/jsx-runtime.ts";
 

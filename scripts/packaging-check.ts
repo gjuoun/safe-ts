@@ -52,6 +52,11 @@ if (!/\bjsxDEV\b/.test(jsxDevRuntime))
 const coreJs = await Bun.file("packages/safe-ts/dist/internal.js").text();
 if (!coreJs.includes('from "./safe.js"'))
 	fail("dist/internal.js does not re-export from the shared core module");
+const coreIndexJs = await Bun.file("packages/safe-ts/dist/index.js").text();
+for (const name of ["signal", "computed", "task", "watch", "batch", "untrack"]) {
+	if (new RegExp(`\\b${name}\\b`).test(coreIndexJs))
+		fail(`the core bundle still exposes ${name} — the reactive layer belongs to @gjuoun/safe-ui`);
+}
 
 if (ssr.peerDependencies?.["@gjuoun/safe-ts"] === undefined)
 	fail("the ssr package has no peer dependency on the core");

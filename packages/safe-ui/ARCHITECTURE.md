@@ -1,8 +1,43 @@
 # Architecture — @gjuoun/safe-ui
 
-The DOM layer on top of `@gjuoun/safe-ts`. Everything here is semantics the code cannot carry in
-comments — this package's sources have none. The core's own semantics live in
-`packages/safe-ts/ARCHITECTURE.md`; this document picks up where the signal graph ends.
+The reactive graph and DOM layer on top of `@gjuoun/safe-ts`. Everything here is semantics the
+code cannot carry in comments — this package's sources have none. The core's own semantics live
+in `packages/safe-ts/ARCHITECTURE.md`; this document covers the signal graph and everything
+above it.
+
+## The signal layer
+
+`src/signal.ts` is a dependency graph, not a fiber: `signal`/`computed`/`watch`
+are nodes, reads register on an observer stack, writes mark downstream and
+flush. `batch` defers the flush so an observer sees the end state; `untrack`
+reads without registering; `peek` and `subscribe` are host-protocol ports
+(`useSyncExternalStore` glue), not user API. `watch` is the only manual
+endpoint — `insert` and `materialize` are its engine, and an `effect` export
+is deliberately absent.
+
+Propagation is push-mark + value-gated recompute: a write marks downstream
+computeds dirty, and each marked computed recomputes immediately — only a
+value that actually changed propagates further, so a recomputation that
+yields the same value (by its comparator) suppresses its whole downstream
+edge. Only computeds with subscribers are ever marked, so the graph's
+laziness is preserved: unread demand is no demand, and a computed orphaned
+mid-mark is swept off its sources at flush end and re-links on next read.
+Diamonds stay glitch-free because reads inside a recompute pull sibling
+dependencies clean before they are visited. Both `signal` and `computed`
+take `{ equals }` — default `Object.is` — the comparator that decides
+whether a write or a recompute counts as a change. A cycle still throws at
+read. Activation and release are deferred to microtasks so an observer
+re-run never observes its own churn.
+
+`task(fn)` hangs a `Safe` in the graph as `Mount<A, E>` —
+`initial | pending(previous?) | Outcome`. Lazy by subscription: the first
+tracked reader activates a run (zero-argument `fn` only; an argument-taking
+`fn` waits for `task.call(args)`, which runs imperatively and writes back),
+the last unsubscriber aborts the in-flight run, and a dependency change
+aborts the old run and starts a new one with `pending.previous` carrying the
+last settled outcome. Interrupted outcomes are discarded — they are the
+side effect of a parent abort, not UI state — so races resolve themselves.
+`Mount` adds no new error type: the four `Outcome` arms are the state space.
 
 ## The rendering layer
 

@@ -1,5 +1,5 @@
-import { watch } from "@gjuoun/safe-ts";
 import { bindHost, scopedHost } from "./defer.ts";
+import { watch } from "./signal.ts";
 
 export interface Host {
 	readonly markers: boolean;

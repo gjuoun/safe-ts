@@ -1,12 +1,12 @@
 # 10 · UI 层报告
 
 `feat/ui-signal` 分支落了什么：一个纯 signal 响应式层，加一个最小 DOM 渲染层，五门全绿。本章报告 API 面、语义、证据与边界；语义背后的设计笔记在
-[ARCHITECTURE.md](../../ARCHITECTURE.md)，上手走查在
+[ARCHITECTURE.md](../../../safe-ui/ARCHITECTURE.md)，上手走查在
 [11-getting-started-ui.md](./11-getting-started-ui.md)。
 
 ## 建了什么
 
-**`src/signal.ts` —— 响应式层**（约 340 行，无 fiber）：
+**`packages/safe-ui/src/signal.ts` —— 响应式层**（约 430 行，无 fiber）：
 
 | 导出 | 职责 |
 |---|---|
@@ -17,7 +17,7 @@
 | `batch(fn)` / `untrack(fn)` | 合并 flush / 不注册的读取 |
 | `Mount<A, E>` | `initial \| pending(previous?) \| Outcome<A, E>` —— task 的状态空间 |
 
-**`src/ui/` —— 渲染层**（无 VDOM，组件只跑一次）：
+**`packages/safe-ui/src/` —— 渲染层**（无 VDOM，组件只跑一次）：
 
 | 模块 | 职责 |
 |---|---|
@@ -30,7 +30,7 @@
 | `list.ts` | `mapArray(list, mapFn)` —— 引用为键的 diff、每项一个 scope、活索引；`<For>` 是它的薄包装 |
 | `context.ts` | `provide`/`use` —— 沿 ambient scope 链的 context；`contextKey<T>()` |
 | `control.ts` | `Show`/`Switch`/`Match` —— 分支惰性的条件渲染，返回 accessor |
-| `index.ts` | `@gjuoun/safe-ui` 门面：核心 `Safe` 扩展 `component`，加 signal 层再导出 |
+| `index.ts` | `@gjuoun/safe-ui` 门面：核心 `Safe` 扩展 `component`，并导出 signal 层 |
 
 ## 语义速览
 
@@ -42,7 +42,7 @@ flush 末被清出依赖源：没人读就是没人要。task 的激活与释放
 微任务，observer 重跑不会观察到自己的抖动。
 
 ```ts
-import { computed, signal, watch } from "@gjuoun/safe-ts";
+import { computed, signal, watch } from "@gjuoun/safe-ui";
 
 const count = signal(1);
 const double = computed(() => count() * 2);
@@ -64,7 +64,8 @@ run 起新 run（interrupt 结果被丢弃 —— 竞态天然安全），`pendi
 上次落定的结果，UI 不必闪回 loading。
 
 ```ts
-import { type Mount, Safe, task } from "@gjuoun/safe-ts";
+import { Safe } from "@gjuoun/safe-ts";
+import { type Mount, task } from "@gjuoun/safe-ui";
 
 const user = task(() => Safe.ok("ada"));
 const mount: Mount<string, never> = user.peek();

@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { Runtime, Safe, signal } from "@gjuoun/safe-ts";
+import { Runtime, Safe } from "@gjuoun/safe-ts";
 import { Window } from "happy-dom";
 import { component } from "../src/component.ts";
 import { createDomHost, currentHost, type Host } from "../src/host.ts";
 import { jsx } from "../src/jsx-runtime.ts";
 import { render } from "../src/render.ts";
+import { signal } from "../src/signal.ts";
 
 interface Calls {
 	createElement?: number;

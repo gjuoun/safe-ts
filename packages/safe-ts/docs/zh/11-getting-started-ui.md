@@ -1,8 +1,8 @@
 # 11 · 上手：UI 层
 
-从 `bun install` 到一棵会响应 signal 的真实 DOM 树，十分钟。这套层是两块：
-[第 10 章](./10-ui-report.md) 的响应式图（`signal`/`computed`/`task`/
-`watch`），加 `src/ui/` 的渲染器 —— 无 VDOM，组件只跑一次，动态位传
+从 `bun install` 到一棵会响应 signal 的真实 DOM 树，十分钟。两块都在
+`@gjuoun/safe-ui`：[第 10 章](./10-ui-report.md) 的响应式图（`signal`/
+`computed`/`task`/`watch`），加渲染器 —— 无 VDOM，组件只跑一次，动态位传
 accessor。
 
 ## 安装与构建
@@ -12,13 +12,12 @@ bun install
 bun run build
 ```
 
-`dist/` 得到四个文件：`index.js` + `index.d.ts`（核心），`ui.js` +
-`ui.d.ts`（渲染器）。UI 面以 `./ui` 子路径发布，并且再导出了 signal 层，
-一个 import 就够一个组件文件：
+每个包各发自己的 `dist/`：`@gjuoun/safe-ts` 是核心，`@gjuoun/safe-ui` 是
+响应式图加渲染器，所以一个 import 就够一个组件文件：
 
 ```tsx
 import { Runtime } from "@gjuoun/safe-ts";
-import { Safe, computed, render, signal, task } from "@gjuoun/safe-ts/ui";
+import { Safe, computed, render, signal, task } from "@gjuoun/safe-ui";
 ```
 
 ## tsconfig
@@ -33,9 +32,9 @@ JSX 转换用 TypeScript 自带的 automatic runtime —— 零插件。四个�
 		"jsx": "react-jsx",
 		"jsxImportSource": "@gjuoun/safe-ui",
 		"paths": {
-			"@gjuoun/safe-ui": ["./src/ui/index.ts"],
-			"@gjuoun/safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
-			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
+			"@gjuoun/safe-ui": ["./packages/safe-ui/src/index.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["./packages/safe-ui/src/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["./packages/safe-ui/src/jsx-runtime.ts"]
 		}
 	}
 }

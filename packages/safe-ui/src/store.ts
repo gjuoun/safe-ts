@@ -1,4 +1,4 @@
-import { type Signal, signal } from "@gjuoun/safe-ts";
+import { type Signal, signal } from "./signal.ts";
 
 const RAW = Symbol("safe-ui.store.raw");
 const KEYS = Symbol("safe-ui.store.keys");

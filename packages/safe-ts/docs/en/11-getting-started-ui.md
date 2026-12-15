@@ -1,10 +1,9 @@
 # 11 · Getting started: the UI layer
 
 Ten minutes from `bun install` to a live DOM tree that reacts to signals.
-The layer is two pieces: the reactive graph from
+Both pieces live in `@gjuoun/safe-ui`: the reactive graph from
 [chapter 10](./10-ui-report.md) (`signal`/`computed`/`task`/`watch`) and the
-renderer in `src/ui/` — no VDOM, components run once, dynamic slots take
-accessors.
+renderer — no VDOM, components run once, dynamic slots take accessors.
 
 ## Install and build
 
@@ -13,13 +12,13 @@ bun install
 bun run build
 ```
 
-`dist/` gets four files: `index.js` + `index.d.ts` (the core), `ui.js` +
-`ui.d.ts` (the renderer). The UI surface ships as the `./ui` subpath, and it
-re-exports the signal layer, so one import covers a whole component file:
+Each package ships its own `dist/`: `@gjuoun/safe-ts` the core, and
+`@gjuoun/safe-ui` the reactive graph plus the renderer, so one import covers a
+whole component file:
 
 ```tsx
 import { Runtime } from "@gjuoun/safe-ts";
-import { Safe, computed, render, signal, task } from "@gjuoun/safe-ts/ui";
+import { Safe, computed, render, signal, task } from "@gjuoun/safe-ui";
 ```
 
 ## tsconfig
@@ -34,9 +33,9 @@ settings and a `paths` alias:
 		"jsx": "react-jsx",
 		"jsxImportSource": "@gjuoun/safe-ui",
 		"paths": {
-			"@gjuoun/safe-ui": ["./src/ui/index.ts"],
-			"@gjuoun/safe-ui/jsx-runtime": ["./src/ui/jsx-runtime.ts"],
-			"@gjuoun/safe-ui/jsx-dev-runtime": ["./src/ui/jsx-runtime.ts"]
+			"@gjuoun/safe-ui": ["./packages/safe-ui/src/index.ts"],
+			"@gjuoun/safe-ui/jsx-runtime": ["./packages/safe-ui/src/jsx-runtime.ts"],
+			"@gjuoun/safe-ui/jsx-dev-runtime": ["./packages/safe-ui/src/jsx-runtime.ts"]
 		}
 	}
 }

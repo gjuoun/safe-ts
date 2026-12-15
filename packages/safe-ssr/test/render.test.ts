@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { Runtime, signal } from "@gjuoun/safe-ts";
+import { Runtime } from "@gjuoun/safe-ts";
 import { newCtx } from "@gjuoun/safe-ts/internal";
-import { render } from "@gjuoun/safe-ui";
+import { render, signal } from "@gjuoun/safe-ui";
 import { popCtx, pushCtx } from "@gjuoun/safe-ui/defer";
 import { jsx } from "@gjuoun/safe-ui/jsx-runtime";
 import { createStringHost } from "../src/backend.ts";

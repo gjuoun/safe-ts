@@ -5,8 +5,8 @@
  * `cleanup`, plus `task`'s cancellation from the core. The public types below never mention a
  * host type: only `Safe` and `Mount`, so a consumer's declarations stay resolvable.
  */
-import type { Mount } from "@gjuoun/safe-ts";
-import { type Safe, task } from "@gjuoun/safe-ts";
+import type { Safe } from "@gjuoun/safe-ts";
+import { type Mount, task } from "@gjuoun/safe-ui";
 import { cleanup, effect, signal } from "nsh";
 
 /** The one runner a `useSafe` returns: read the mount, ask its two projections, start it. */
@@ -52,7 +52,7 @@ export function checkState<A, E>(mount: Mount<A, E>): CheckState<A, E> {
 /**
  * One `Safe` program per call site — a field's validator or a submit's `Safe.try` generator.
  * A settled mount cannot be read synchronously after `run()` (the task settles a microtask
- * later, `signal.ts:307`), so the continuation is the `onSettle` callback, never a
+ * later), so the continuation is the `onSettle` callback, never a
  * synchronous read. `onSettle` fires on every terminal settle — success, fail, die —
  * including the runs `auto` triggers when its tracked inputs change.
  */

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { signal } from "@gjuoun/safe-ts";
 import { Window } from "happy-dom";
 import { component } from "../src/component.ts";
 import { jsx } from "../src/jsx-runtime.ts";
 import { mount } from "../src/mount.ts";
+import { signal } from "../src/signal.ts";
 
 const Widget = component(function* () {
 	return jsx("span", { children: "w" });

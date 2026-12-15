@@ -1,6 +1,4 @@
-import type { Outcome } from "./outcome.ts";
-import { Runtime } from "./runtime.ts";
-import type { Safe } from "./safe.ts";
+import { type Outcome, Runtime, type Safe } from "@gjuoun/safe-ts";
 
 export type Mount<A, E> =
 	| { readonly _tag: "initial" }

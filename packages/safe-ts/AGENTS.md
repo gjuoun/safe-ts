@@ -51,8 +51,8 @@ A bun workspace: `packages/safe-ts` (the core) and `packages/safe-ui` (the UI la
 root `bun.lock`, one root `biome.json`, and `rules/no-as.grit` at the root because the rule
 spans both packages.
 
-- `packages/safe-ts/src/` — the library: core modules, `src/signal.ts` (the reactive layer), one entry `index.ts`
-- `packages/safe-ui/src/` — DOM rendering: `insert`, `props`, `component`, `render`, `defer`, `context`, `list`, `control`, `jsx-runtime`, one entry `index.ts`
+- `packages/safe-ts/src/` — the library: core modules, one entry `index.ts`
+- `packages/safe-ui/src/` — the reactive graph and DOM rendering: `signal`, `insert`, `props`, `component`, `render`, `defer`, `context`, `list`, `control`, `jsx-runtime`, one entry `index.ts`
 - `docs/en`, `docs/zh` — eleven-chapter tutorial, compiled by `docs:check`
 - `examples/` — runnable, compiled by `docs:check` like the docs; `examples/ui/` is the browser demo
 - `test/` — `bun test`; `test/types/` is type-asserted via `assertType`
@@ -69,9 +69,8 @@ spans both packages.
   uninterruptible, interruptible`
 - Two entries: `Runtime.run` (async) and `Runtime.runSync` (refuses a program that goes async)
 - `Outcome` is four arms: `success | fail | die | interrupt`
-- `src/signal.ts` adds the reactive graph: `signal`, `computed`, `task`,
-  `watch`, `batch`, `untrack`, `Mount`
-- `src/ui` renders it: `insert`, `materialize`, `Safe.component`, `render`,
+- The reactive graph (`signal`, `computed`, `task`, `watch`, `batch`, `untrack`, `Mount`) lives in `@gjuoun/safe-ui`, not here
+- `packages/safe-ui/src` renders it: `insert`, `materialize`, `Safe.component`, `render`,
   JSX through `@gjuoun/safe-ui/jsx-runtime` — no VDOM, components run once; the UI ships as its own package (`dist-ui/`) that peers on the core, and reaches internals through the private `@gjuoun/safe-ts/internal` subpath
 - No fibers, no scheduler loop, no R channel — dependencies are constructor args
 
