@@ -11,11 +11,10 @@ type ErrOf<S> = S extends Safe<any, infer E> ? E : never;
 export const all = <const T extends readonly AnySafe[]>(safes: T): Safe<AllA<T>, AllE<T>> =>
 	sealedSafe<AllA<T>, AllE<T>>((ctx) => {
 		const local = new AbortController();
-		const child = deriveCtx(
-			ctx,
-			undefined,
-			ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
-		);
+		const child = deriveCtx(ctx, {
+			signal:
+				ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
+		});
 		const values: unknown[] = new Array(safes.length);
 		let first: Outcome<never, AllE<T>> | undefined;
 		let pending: Promise<unknown>[] | undefined;

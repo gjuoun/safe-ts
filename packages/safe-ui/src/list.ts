@@ -1,6 +1,6 @@
 import { type Computed, Outcome, type Signal, signal } from "@gjuoun/safe-ts";
-import { Scope } from "@gjuoun/safe-ts/internal";
-import { currentScope, defer, popScope, pushScope } from "./defer.ts";
+import { type Ctx, closeCtx, newCtx } from "@gjuoun/safe-ts/internal";
+import { currentCtx, defer, popCtx, pushCtx } from "./defer.ts";
 import { currentHost } from "./host.ts";
 import { type ChildValue, insert, toNode } from "./insert.ts";
 
@@ -12,13 +12,13 @@ export interface MapArrayOptions {
 
 interface Entry {
 	readonly node: Node;
-	readonly scope: Scope;
+	readonly ctx: Ctx;
 	readonly position: Signal<number>;
 }
 
 interface IndexEntry<T> {
 	readonly node: Node;
-	readonly scope: Scope;
+	readonly ctx: Ctx;
 	readonly item: Signal<T>;
 }
 
@@ -29,11 +29,11 @@ export function mapArray<T>(
 	mapFn: (item: T, index: () => number) => ItemValue,
 	options?: MapArrayOptions,
 ): () => Node[] {
-	const owner = currentScope();
+	const owner = currentCtx();
 	const entries = new Map<T, Entry>();
 	let fallbackNode: Node | undefined;
 	defer(() => {
-		for (const entry of entries.values()) entry.scope.close(Outcome.interrupt());
+		for (const entry of entries.values()) closeCtx(entry.ctx, Outcome.interrupt());
 		entries.clear();
 	});
 	const read = list as () => readonly T[];
@@ -43,23 +43,23 @@ export function mapArray<T>(
 		for (const [item, entry] of entries) {
 			if (live.has(item)) continue;
 			entries.delete(item);
-			entry.scope.close(Outcome.interrupt());
+			closeCtx(entry.ctx, Outcome.interrupt());
 		}
 		const nodes: Node[] = [];
 		let position = 0;
 		for (const item of items) {
 			let entry = entries.get(item);
 			if (entry === undefined) {
-				const scope = new Scope();
+				const itemCtx = newCtx();
 				const positionSignal = signal(position);
-				pushScope(scope, owner);
+				pushCtx(itemCtx, owner);
 				let node: Node;
 				try {
 					node = toNode(mapFn(item, () => positionSignal()));
 				} finally {
-					popScope();
+					popCtx();
 				}
-				entry = { node, scope, position: positionSignal };
+				entry = { node, ctx: itemCtx, position: positionSignal };
 				entries.set(item, entry);
 			} else if (entry.position.peek() !== position) {
 				entry.position(position);
@@ -80,33 +80,34 @@ export function indexArray<T>(
 	mapFn: (item: () => T, index: number) => ItemValue,
 	options?: MapArrayOptions,
 ): () => Node[] {
-	const owner = currentScope();
+	const owner = currentCtx();
 	const entries: IndexEntry<T>[] = [];
 	let fallbackNode: Node | undefined;
 	defer(() => {
-		for (const entry of entries) entry.scope.close(Outcome.interrupt());
+		for (const entry of entries) closeCtx(entry.ctx, Outcome.interrupt());
 		entries.length = 0;
 	});
 	const read = list as () => readonly T[];
 	return () => {
 		const items = read();
 		while (entries.length > items.length) {
-			entries.pop()?.scope.close(Outcome.interrupt());
+			const dropped = entries.pop();
+			if (dropped !== undefined) closeCtx(dropped.ctx, Outcome.interrupt());
 		}
 		const nodes: Node[] = [];
 		for (const [position, item] of items.entries()) {
 			let entry = entries[position];
 			if (entry === undefined) {
-				const scope = new Scope();
+				const itemCtx = newCtx();
 				const itemSignal = signal(item);
-				pushScope(scope, owner);
+				pushCtx(itemCtx, owner);
 				let node: Node;
 				try {
 					node = toNode(mapFn(() => itemSignal(), position));
 				} finally {
-					popScope();
+					popCtx();
 				}
-				entry = { node, scope, item: itemSignal };
+				entry = { node, ctx: itemCtx, item: itemSignal };
 				entries.push(entry);
 			} else {
 				entry.item(item);

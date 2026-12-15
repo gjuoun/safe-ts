@@ -9,7 +9,7 @@ const Widget = component(function* () {
 	return jsx("span", { children: "w" });
 });
 
-test("arm.scope.close on region teardown settles", async () => {
+test("arm.ctx teardown settles", async () => {
 	const window = new Window();
 	globalThis.document = window.document as unknown as Document;
 	const host = document.createElement("div");

@@ -31,7 +31,7 @@ Everything a Safe can do flows through one constructor:
 - The body is lazy: nothing runs until `run`, and each `run` runs it again —
   which is what `retry` relies on.
 
-**Implicit scope:** the body runs in a fresh `Scope` that closes when the body
+**Implicit owner:** the body runs in a fresh `Ctx` that closes when the body
 produces its Outcome — success, failure, defect or interrupt. `Safe.defer`
 registers there, so a `defer` inside a `try` settles at the body exit — the
 `using`-block boundary. This is a semantic choice: resources live exactly as
@@ -135,15 +135,17 @@ same finalizer ordering; the sync entry only asserts that nothing deferred.
 Returning `Outcome` itself from a yield (rather than a wrapper) saves one
 allocation per step.
 
-## Scopes and finalizers
+## Owners and finalizers
 
-`Scope` collects `Finalizer`s and runs them LIFO on `close`:
+The owner is the `Ctx` itself: it collects `Finalizer`s and runs them LIFO when
+it closes. There is no separate lifecycle object to pass around, and `Safe.defer`
+is the only way to add one.
 
 - Every finalizer runs even if an earlier one throws.
 - A throwing finalizer turns a `success` into `die`; any other outcome keeps
   its own cause.
-- `run` creates the root `Scope`; `Safe.try` creates one per body; `retry`
-  creates one per attempt — resources from a failed attempt are released before
+- `run` creates the root `Ctx`; `Safe.try` derives a fresh one per body; `retry`
+  derives one per attempt — resources from a failed attempt are released before
   the next.
 
 ## Interruption: cooperative, not forced

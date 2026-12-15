@@ -9,9 +9,12 @@ have none; this document and `docs/en|zh/09-internals.md` are where they live.
 ```
 Safe<A, E>          a lazy description: succeeds with A, fails with E
 Outcome<A, E>       how it ended: success | fail | die | interrupt
-Scope               a LIFO finalizer list; every exit closes it
+Ctx                 the ambient owner: run signal + clock + finalizer list
 Scheduler           the run's clock + signal surface given to Safe.call
 ```
+
+`Ctx` is the only owner there is. `Safe.defer` is the only way to register a
+finalizer on it; nothing else about the owner is API.
 
 ## `Safe.call` is the only boundary
 
@@ -20,11 +23,11 @@ per run). A throw with no `mapErr` is a `die`; declared, it becomes
 `fail(mapErr(thrown))`. A generator function is refused — sequencing belongs
 to `Safe.try`, and accepting it here would silently misroute the body.
 
-## `Safe.try`: sequencing + implicit scope
+## `Safe.try`: sequencing + an implicit owner
 
 A generator body: `yield* safe` drives it and resumes with the value;
-a non-success Outcome stops the body. The body owns a `Scope` that closes
-when it produces its Outcome — the `using`-block boundary. `Safe.defer`
+a non-success Outcome stops the body. The body runs in a fresh `Ctx` that
+closes when it produces its Outcome — the `using`-block boundary. `Safe.defer`
 registers there, so defers inside a `try` settle at the body exit. This is
 the semantic choice: a resource lives exactly as long as the code that uses it.
 
@@ -54,13 +57,17 @@ it inside. An abort during a mask is observed at the mask's exit — outcome
 becomes `interrupt`, a `die` stays a `die`. Stopping is signal-cooperative:
 a body that ignores its signal keeps running until it settles.
 
-## Scopes
+## Owners and finalizers
 
-`run` creates the root `Scope`; `Safe.try` creates one per body; `retry`
-creates one per attempt — a failed attempt's resources are released before the
-next. `Pipe.scoped` gives several `try` bodies a shared window. Finalizers
-run LIFO; a throwing one turns `success` into `die`, any other outcome
-keeps its cause.
+`run` creates the root `Ctx`; `Safe.try` derives a fresh one per body; `retry`
+derives one per attempt — a failed attempt's resources are released before the
+next. `Pipe.scoped` gives several bodies a shared owner. Finalizers run LIFO;
+a throwing one turns `success` into `die`, any other outcome keeps its cause.
+
+The finalizer list is allocated on the first `defer` and the whole owner is
+reachable only through `Ctx`: `@gjuoun/safe-ts/internal` exposes `newCtx`,
+`deriveCtx(ctx, { fresh })`, `addFinalizer` and `closeCtx` for the UI packages,
+never a lifecycle object of its own.
 
 ## The driver
 

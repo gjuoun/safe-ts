@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Runtime, signal } from "@gjuoun/safe-ts";
-import { Scope } from "@gjuoun/safe-ts/internal";
+import { newCtx } from "@gjuoun/safe-ts/internal";
 import { render } from "@gjuoun/safe-ui";
-import { popScope, pushScope } from "@gjuoun/safe-ui/defer";
+import { popCtx, pushCtx } from "@gjuoun/safe-ui/defer";
 import { jsx } from "@gjuoun/safe-ui/jsx-runtime";
 import { createStringHost } from "../src/backend.ts";
 import { serializeChildren } from "../src/serialize.ts";
@@ -10,11 +10,11 @@ import { SFrag } from "../src/snode.ts";
 
 const renderTree = (build: () => unknown): { root: SFrag; outcome: string } => {
 	const host = createStringHost();
-	const scope = new Scope();
-	pushScope(scope);
+	const scope = newCtx();
+	pushCtx(scope);
 	const out = Runtime.runSync(render(() => build() as Node, undefined, host));
 	const node = out._tag === "success" ? out.value : undefined;
-	popScope();
+	popCtx();
 	const root = new SFrag();
 	if (node !== undefined) root.appendChild(node as never);
 	return { root, outcome: out._tag };

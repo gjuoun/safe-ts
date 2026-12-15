@@ -29,7 +29,7 @@
 - body 是 lazy 的：`run` 之前什么都不执行，每次 `run` 重跑 —— 这正是 `retry`
   依赖的东西。
 
-**隐式 scope：** body 在一个新 `Scope` 里跑，body 产出 Outcome 时这个 scope 关闭
+**隐式归属者：** body 在一个新 `Ctx` 里跑，body 产出 Outcome 时它关闭
 —— 成功、失败、缺陷、中断都算。`Safe.defer` 登记到这里，所以 `try` 里的
 `defer` 在 body 出边界时结算 —— `using` 块的边界。这是刻意的语义选择：
 资源的寿命恰好等于用它那段代码的寿命。
@@ -121,13 +121,14 @@ const sync = Runtime.runSync(
 `die` 是缺陷：没人声明过的 throw。`interrupt` 是取消。yield 返回 `Outcome` 本身
 （而不是再包一层）每步省一次分配。
 
-## Scope 和 finalizer
+## 归属者和 finalizer
 
-`Scope` 收集 `Finalizer`，在 `close` 时 LIFO 执行：
+归属者就是 `Ctx` 本身：它收集 `Finalizer`，在关闭时 LIFO 执行。没有单独的生命周期
+对象需要传递，而 `Safe.defer` 是唯一往里面加东西的方式。
 
 - 每个 finalizer 都执行，哪怕前面的抛了异常。
 - finalizer 抛异常会把 `success` 变成 `die`；其他结局保留自己的原因。
-- `run` 建 root `Scope`；`Safe.try` 每个 body 建一个；`retry` 每次 attempt 建
+- `run` 建 root `Ctx`；`Safe.try` 每个 body 派生一个；`retry` 每次 attempt 派生
   一个 —— 失败 attempt 的资源在下一次开始前就释放。
 
 ## 中断：协作式，不是强杀
