@@ -12,7 +12,7 @@ backend and produce an `SNode` descriptor tree. `renderToString` serializes it;
 - **Serialize** (`src/render.ts`): `Safe.try` runs `render` under `createStringHost()`,
   drains the per-scope pending set (materialize'd tasks publish settle promises via
   `pendingSet`), wraps the result in the `<!--[-->…<!--]-->` root envelope, serializes.
-  Scope closes at flush as a real cancel — armed watches die, nothing may write the
+  The ctx closes at flush as a real cancel — armed watches die, nothing may write the
   delivered backend.
 - **Bind** (`src/hydrate.ts` + `src/bind.ts`): same render under the string backend,
   then a top-down walk adopts real DOM nodes onto tokens (`token.bound = real`) and
@@ -57,7 +57,7 @@ directives onto fresh nodes too, so rebuilt regions stay wired.
 ## Async
 
 A `Safe` child (`materialize`) is a `task` that arms on first subscription and
-settles via `Runtime.run`. `pendingSet` (a `WeakMap<Scope, Set<Promise>>`, bound by
+settles via `Runtime.run`. `pendingSet` (a `WeakMap<Ctx, Set<Promise>>`, bound by
 `render` when `options.pending` is given) collects settle promises; the drain loop
 awaits waves until empty — nested spawns drain transitively, inside the `Safe.try`
 scope so watchers live through the drain. Sync render leaves pending tasks as `[mp`
@@ -66,7 +66,7 @@ results registry (Solid's `_$HY.r` shape) is the upgrade path.
 
 ## uniqueId
 
-Per-render counter held in a `WeakMap<Scope, number>` — server and client mint
+Per-render counter held in a `WeakMap<Ctx, number>` — server and client mint
 identical ids by identical call order; the module-level counter only serves scopeless
 calls.
 

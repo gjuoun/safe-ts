@@ -1,12 +1,12 @@
 import { type Mount, Outcome, Safe, task, watch } from "@gjuoun/safe-ts";
-import { deriveCtx, exec, isThenable, Scope } from "@gjuoun/safe-ts/internal";
+import { type Ctx, closeCtx, deriveCtx, exec, isThenable } from "@gjuoun/safe-ts/internal";
 import {
+	currentCtx,
 	currentDefectHandler,
-	currentScope,
 	defer,
 	fallbackDefectReport,
-	popScope,
-	pushScope,
+	popCtx,
+	pushCtx,
 } from "./defer.ts";
 import { bindHost, currentHost, type Host } from "./host.ts";
 import { pendingSet } from "./pending.ts";
@@ -155,33 +155,33 @@ function reconcileRegion(parent: Node, start: Node, end: Node, placed: Node[], n
 	placed.push(...next);
 }
 
-type Arm = { scope: Scope | undefined };
+type Arm = { ctx: Ctx | undefined };
 
 function scopedChild<A, E>(
 	child: Safe<A, E>,
 	arm: Arm,
-	owner: Scope | undefined,
+	owner: Ctx | undefined,
 	host?: Host,
 ): Safe<A, E> {
 	return new Safe<A, E>((ctx) => {
-		const previous = arm.scope;
-		arm.scope = undefined;
-		if (previous !== undefined) previous.close(Outcome.interrupt());
-		const scope = new Scope();
-		pushScope(scope, owner);
-		if (host !== undefined) bindHost(host, scope);
+		const previous = arm.ctx;
+		arm.ctx = undefined;
+		if (previous !== undefined) closeCtx(previous, Outcome.interrupt());
+		const region = deriveCtx(ctx, { fresh: true });
+		pushCtx(region, owner);
+		if (host !== undefined) bindHost(host, region);
 		let exit: Outcome<A, E> | Promise<Outcome<A, E>>;
 		try {
-			exit = exec(child, deriveCtx(ctx, scope));
+			exit = exec(child, region);
 		} finally {
-			popScope();
+			popCtx();
 		}
 		const finish = (outcome: Outcome<A, E>): Outcome<A, E> | Promise<Outcome<A, E>> => {
 			if (outcome._tag === "success") {
-				arm.scope = scope;
+				arm.ctx = region;
 				return outcome;
 			}
-			return scope.close(outcome);
+			return closeCtx(region, outcome);
 		};
 		return isThenable(exit) ? exit.then(finish) : finish(exit);
 	});
@@ -200,8 +200,8 @@ export function materialize<A extends ChildValue, E>(
 	host?: Host,
 ): Node {
 	const report = currentDefectHandler() ?? fallbackDefectReport;
-	const owner = currentScope();
-	const arm: Arm = { scope: undefined };
+	const owner = currentCtx();
+	const arm: Arm = { ctx: undefined };
 	const h = host ?? currentHost();
 	const mount = task(() => scopedChild(child, arm, owner, h));
 	const start = h.createComment(regionData(h, "m", "p"));
@@ -243,7 +243,7 @@ export function materialize<A extends ChildValue, E>(
 	}
 	defer(() => {
 		unsub();
-		if (arm.scope !== undefined) arm.scope.close(Outcome.interrupt());
+		if (arm.ctx !== undefined) closeCtx(arm.ctx, Outcome.interrupt());
 	});
 	return region;
 }

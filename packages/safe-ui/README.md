@@ -89,8 +89,8 @@ its `Mount` signal. `die` is contained at the same slot and reported through `re
 
 ## Lifecycle
 
-There is no new lifecycle primitive. `Safe.defer` and `Scope` are the whole story: every subscription,
-listener and binding registers on the scope that owns it, so aborting the root run unmounts the tree.
+There is no new lifecycle primitive. `Safe.defer` is the whole story: every subscription,
+listener and binding registers on the `Ctx` that owns it, so aborting the root run unmounts the tree.
 
 `mount` is the entry that does it for you — one call, the container as an argument, a handle back:
 
@@ -120,7 +120,7 @@ const app = Safe.try(function* () {
 Runtime.run(app);
 ```
 
-The last step is the one worth understanding: a `Safe.try` body that returns closes its own `Scope` and
+The last step is the one worth understanding: a `Safe.try` body that returns closes its own `Ctx` and
 fires every `defer` inside it, so a mounted tree needs a step that **never settles** until abort. `onCancel`
 is that step — unlike a never-resolving promise, it lets the run end cleanly.
 

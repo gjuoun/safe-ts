@@ -5,6 +5,7 @@ import { Policy } from "./policy.ts";
 import {
 	appendOp,
 	type Ctx,
+	closeCtx,
 	deriveCtx,
 	exec,
 	execDirect,
@@ -13,7 +14,6 @@ import {
 	type Safe,
 	sealedSafe,
 } from "./safe.ts";
-import { Scope } from "./scope.ts";
 
 type AnySafe = Safe<any, any>;
 
@@ -42,13 +42,11 @@ export const race = <const T extends readonly AnySafe[]>(
 			return Outcome.die(new Error("safe-ts: Safe.race needs at least one Safe"));
 		}
 		const local = new AbortController();
-		const child = deriveCtx(
-			ctx,
-			undefined,
-			ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
-			undefined,
-			options.awaitLosers === true,
-		);
+		const child = deriveCtx(ctx, {
+			signal:
+				ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
+			deferInterrupt: options.awaitLosers === true,
+		});
 		const pending: Promise<Outcome<unknown, unknown>>[] = [];
 		for (const safe of safes) {
 			const out = exec(safe as AnySafe, child);
@@ -113,13 +111,12 @@ function timeout(ms: number, onTimeout?: () => unknown) {
 		sealedSafe<A, E>((ctx) => {
 			const started = ctx.clock.now();
 			const controller = new AbortController();
-			const child = deriveCtx(
-				ctx,
-				undefined,
-				ctx.signal === NEVER_ABORTED
-					? controller.signal
-					: AbortSignal.any([ctx.signal, controller.signal]),
-			);
+			const child = deriveCtx(ctx, {
+				signal:
+					ctx.signal === NEVER_ABORTED
+						? controller.signal
+						: AbortSignal.any([ctx.signal, controller.signal]),
+			});
 			const finish = (out: Outcome<A, E>): Outcome<A, E> => {
 				if (!controller.signal.aborted) controller.abort();
 				const timedOut = controller.signal.aborted && controller.signal.reason === TIMEOUT;
@@ -177,10 +174,10 @@ const retry =
 			};
 
 			const once = (attempt: number): Outcome<A, E> | Promise<Outcome<A, E>> => {
-				const scope = new Scope();
-				const exit = exec(safe, deriveCtx(ctx, scope));
+				const inner = deriveCtx(ctx, { fresh: true });
+				const exit = exec(safe, inner);
 				const after = (outcome: Outcome<A, E>): Outcome<A, E> | Promise<Outcome<A, E>> => {
-					const closed = scope.close(outcome);
+					const closed = closeCtx(inner, outcome);
 					return isThenable(closed)
 						? closed.then((settled) => afterFail(settled as Outcome<A, E>, attempt))
 						: afterFail(closed as Outcome<A, E>, attempt);
@@ -243,11 +240,10 @@ export const forEach = <A, B, E>(
 		if (!("pending" in drained)) return drained;
 
 		const local = new AbortController();
-		const child = deriveCtx(
-			ctx,
-			undefined,
-			ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
-		);
+		const child = deriveCtx(ctx, {
+			signal:
+				ctx.signal === NEVER_ABORTED ? local.signal : AbortSignal.any([ctx.signal, local.signal]),
+		});
 		const pending = drained.pending;
 		const pendingIndex = drained.index;
 		let next = pendingIndex + 1;
@@ -300,14 +296,14 @@ export const forEach = <A, B, E>(
 
 const scoped = <A, E>(safe: Safe<A, E>): Safe<A, E> =>
 	sealedSafe<A, E>((ctx) => {
-		const scope = new Scope();
-		const exit = exec(safe, deriveCtx(ctx, scope));
-		return isThenable(exit) ? exit.then((e) => scope.close(e)) : scope.close(exit);
+		const inner = deriveCtx(ctx, { fresh: true });
+		const exit = exec(safe, inner);
+		return isThenable(exit) ? exit.then((e) => closeCtx(inner, e)) : closeCtx(inner, exit);
 	});
 
 const uninterruptible = <A, E>(safe: Safe<A, E>): Safe<A, E> =>
 	sealedSafe<A, E>((ctx) => {
-		const exit = exec(safe, deriveCtx(ctx, undefined, NEVER_ABORTED, ctx.signal));
+		const exit = exec(safe, deriveCtx(ctx, { signal: NEVER_ABORTED, restoreSignal: ctx.signal }));
 		const recheck = (out: Outcome<A, E>): Outcome<A, E> =>
 			out._tag === "die" ? out : ctx.signal.aborted ? Outcome.interrupt() : out;
 		return isThenable(exit) ? exit.then(recheck) : recheck(exit);
@@ -316,7 +312,7 @@ const uninterruptible = <A, E>(safe: Safe<A, E>): Safe<A, E> =>
 const interruptible = <A, E>(safe: Safe<A, E>): Safe<A, E> =>
 	sealedSafe<A, E>((ctx) => {
 		if (ctx.signal !== NEVER_ABORTED) return exec(safe, ctx);
-		return exec(safe, deriveCtx(ctx, undefined, ctx.restoreSignal));
+		return exec(safe, deriveCtx(ctx, { signal: ctx.restoreSignal }));
 	});
 
 export const hasTag = (e: unknown, code: string): boolean =>

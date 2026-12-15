@@ -1,5 +1,5 @@
 import { Outcome, Safe } from "@gjuoun/safe-ts";
-import { popScope, pushScope, setDefectHandler } from "./defer.ts";
+import { popCtx, pushCtx, setDefectHandler } from "./defer.ts";
 import { bindHost, type Host } from "./host.ts";
 import { materialize } from "./insert.ts";
 import { bindPending } from "./pending.ts";
@@ -17,15 +17,15 @@ export function render(
 	host?: Host,
 ): Safe<Node, never> {
 	return new Safe((ctx) => {
-		pushScope(ctx.scope);
-		if (host !== undefined) bindHost(host, ctx.scope);
-		if (options?.pending !== undefined) bindPending(options.pending, ctx.scope);
+		pushCtx(ctx);
+		if (host !== undefined) bindHost(host, ctx);
+		if (options?.pending !== undefined) bindPending(options.pending, ctx);
 		const restore = setDefectHandler(options?.onDefect);
 		try {
 			return Outcome.succeed(resolve(input));
 		} finally {
 			setDefectHandler(restore);
-			popScope();
+			popCtx();
 		}
 	});
 }

@@ -1,6 +1,6 @@
 import { Outcome } from "@gjuoun/safe-ts";
-import { Scope } from "@gjuoun/safe-ts/internal";
-import { currentScope, defer, popScope, pushScope } from "./defer.ts";
+import { type Ctx, closeCtx, newCtx } from "@gjuoun/safe-ts/internal";
+import { currentCtx, defer, popCtx, pushCtx } from "./defer.ts";
 import { currentHost } from "./host.ts";
 import { type ChildValue, toNode } from "./insert.ts";
 
@@ -26,7 +26,7 @@ export function Match(options: MatchOptions): MatchOptions {
 
 interface Branch {
 	readonly node: Node;
-	readonly scope: Scope;
+	readonly ctx: Ctx;
 	readonly owner: MatchOptions;
 	readonly key: number;
 }
@@ -35,13 +35,13 @@ function brancher(
 	matches: readonly MatchOptions[],
 	fallback: (() => ChildValue) | undefined,
 ): () => ChildValue {
-	const owner = currentScope();
+	const owner = currentCtx();
 	const host = currentHost();
 	let active: Branch | undefined;
 	let fallbackNode: Node | undefined;
 	const teardown = (): void => {
 		if (active === undefined) return;
-		active.scope.close(Outcome.interrupt());
+		closeCtx(active.ctx, Outcome.interrupt());
 		active = undefined;
 	};
 	defer(teardown);
@@ -59,15 +59,15 @@ function brancher(
 			}
 			teardown();
 			return render(index, () => {
-				const scope = new Scope();
-				pushScope(scope, owner);
+				const branchCtx = newCtx();
+				pushCtx(branchCtx, owner);
 				let node: Node;
 				try {
 					node = toNode(match.children(), host);
 				} finally {
-					popScope();
+					popCtx();
 				}
-				active = { node, scope, owner: match, key: index };
+				active = { node, ctx: branchCtx, owner: match, key: index };
 				return node;
 			});
 		}

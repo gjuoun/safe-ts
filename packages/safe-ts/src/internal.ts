@@ -1,6 +1,5 @@
 import { isThenable } from "./outcome.ts";
-import { deriveCtx, drive, exec } from "./safe.ts";
-import { Scope } from "./scope.ts";
+import { addFinalizer, closeCtx, deriveCtx, drive, exec, newCtx } from "./safe.ts";
 
-export type { Yieldable, YieldError } from "./safe.ts";
-export { deriveCtx, drive, exec, isThenable, Scope };
+export type { Ctx, Finalizer, Yieldable, YieldError } from "./safe.ts";
+export { addFinalizer, closeCtx, deriveCtx, drive, exec, isThenable, newCtx };

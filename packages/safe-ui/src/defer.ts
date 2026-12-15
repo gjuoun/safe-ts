@@ -1,57 +1,57 @@
 import type { Finalizer } from "@gjuoun/safe-ts";
-import type { Scope } from "@gjuoun/safe-ts/internal";
+import { addFinalizer, type Ctx } from "@gjuoun/safe-ts/internal";
 import type { Host } from "./host.ts";
 
 type DefectHandler = (defect: unknown) => void;
 
-const scopeStack: Scope[] = [];
+const ctxStack: Ctx[] = [];
 
-const scopeParents = new WeakMap<Scope, Scope | undefined>();
+const ctxParents = new WeakMap<Ctx, Ctx | undefined>();
 
-const hostOfScope = new WeakMap<Scope, Host>();
+const hostOfCtx = new WeakMap<Ctx, Host>();
 
 let lastHost: Host | undefined;
 
 export function defer(cleanup: () => void): void {
-	const top = scopeStack[scopeStack.length - 1];
+	const top = ctxStack[ctxStack.length - 1];
 	if (top === undefined) {
-		throw new Error("safe-ts ui: defer requires an ambient scope");
+		throw new Error("safe-ts ui: defer requires an ambient ctx");
 	}
 	const finalizer: Finalizer = () => cleanup();
-	top.add(finalizer);
+	addFinalizer(top, finalizer);
 }
 
-export function pushScope(scope: Scope, parent?: Scope): void {
-	const previous = scopeStack[scopeStack.length - 1];
-	scopeStack.push(scope);
-	scopeParents.set(scope, parent ?? previous);
+export function pushCtx(ctx: Ctx, parent?: Ctx): void {
+	const previous = ctxStack[ctxStack.length - 1];
+	ctxStack.push(ctx);
+	ctxParents.set(ctx, parent ?? previous);
 }
 
-export function popScope(): void {
-	scopeStack.pop();
+export function popCtx(): void {
+	ctxStack.pop();
 }
 
-export function currentScope(): Scope | undefined {
-	return scopeStack[scopeStack.length - 1];
+export function currentCtx(): Ctx | undefined {
+	return ctxStack[ctxStack.length - 1];
 }
 
-export function parentScope(scope: Scope): Scope | undefined {
-	return scopeParents.get(scope);
+export function parentCtx(ctx: Ctx): Ctx | undefined {
+	return ctxParents.get(ctx);
 }
 
-export function bindHost(host: Host, scope: Scope): void {
-	hostOfScope.set(scope, host);
+export function bindHost(host: Host, ctx: Ctx): void {
+	hostOfCtx.set(ctx, host);
 	lastHost = host;
 }
 
 export function scopedHost(): Host | undefined {
-	let scope = scopeStack[scopeStack.length - 1];
-	while (scope !== undefined) {
-		const host = hostOfScope.get(scope);
+	let ctx = ctxStack[ctxStack.length - 1];
+	while (ctx !== undefined) {
+		const host = hostOfCtx.get(ctx);
 		if (host !== undefined) return host;
-		const parent = scopeParents.get(scope);
+		const parent = ctxParents.get(ctx);
 		if (parent === undefined) return lastHost;
-		scope = parent;
+		ctx = parent;
 	}
 	return lastHost;
 }

@@ -32,9 +32,9 @@ slot. Containment happens at that mount point and nowhere else: plain
 `onFail` (an untyped caller) is reported and rendered empty rather than
 thrown, so an async settle never becomes an unhandled rejection.
 
-Scope ownership is ambient: `materialize` pushes a fresh `Scope` around the
+Ownership is ambient: `materialize` pushes a fresh `Ctx` around the
 component's synchronous body, so `defer`, `insert` watches and event
-listeners bind to the instance, and closing that scope — when the arm is
+listeners bind to the instance, and closing that ctx — when the arm is
 replaced or the region is torn down — releases them in cascade. The stack
 exists only in synchronous windows: a component resumed after an async
 `yield*` is outside it, and registering there throws; async components
@@ -54,7 +54,7 @@ behave as before.
 
 `mapArray(list, mapFn)` produces that node array. Items are keyed by
 reference (Solid's `For` semantics — duplicate primitives collapse); each
-item owns a `Scope`, pushed around the single `mapFn` call so a `defer`
+item owns a `Ctx`, pushed around the single `mapFn` call so a `defer`
 inside the render function lands on the item, and closed the moment the
 item leaves the list. The index is a private signal per item, updated on
 diff, so `index()` reads live positions. An empty list renders the fallback
@@ -101,7 +101,7 @@ to the cross-platform spike). `Host` carries the create ops plus `setProp`,
 scope, `scopedChild` re-binds it around the component body so async continuations
 resolve the same backend. The DOM host is the default; `@gjuoun/safe-ssr`'s string
 backend is a second host — same renderer, different node factory. `uniqueId` mints
-per render scope (`WeakMap<Scope, number>`), so server and client produce identical
+per render ctx (`WeakMap<Ctx, number>`), so server and client produce identical
 id sequences for identical trees.
 
 A prop named `use:name` never becomes an attribute: it names a directive —

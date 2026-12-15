@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Outcome } from "../src/outcome.ts";
+import { Runtime } from "../src/runtime.ts";
 import { run, Safe } from "../src/safe.ts";
-import { Scope } from "../src/scope.ts";
 
 const resource = (name: string, log: string[]) =>
 	Safe.defer(
@@ -121,38 +121,64 @@ describe("scoped", () => {
 	});
 });
 
-test("a scope with only sync finalizers closes without a promise", () => {
-	const scope = new Scope();
+test("sync-only finalizers close without leaving runSync", () => {
 	const order: string[] = [];
-	scope.add(() => {
-		order.push("first");
-	});
-	scope.add(() => {
-		order.push("second");
-	});
-	const closed = scope.close(Outcome.succeed(1));
-	expect(closed).toEqual(Outcome.succeed(1));
+	const exit = Runtime.runSync(
+		Safe.try(function* () {
+			yield* Safe.defer(() => {
+				order.push("first");
+			});
+			yield* Safe.defer(() => {
+				order.push("second");
+			});
+			return 1;
+		}),
+	);
+	expect(exit).toEqual(Outcome.succeed(1));
 	expect(order).toEqual(["second", "first"]);
 });
 
-test("a scope that registered nothing closes as a no-op", () => {
-	const scope = new Scope();
-	expect(scope.close(Outcome.succeed(2))).toEqual(Outcome.succeed(2));
-	expect(scope.closed).toBe(true);
-	expect(() => scope.add(() => {})).toThrow();
+test("a body that registered nothing closes as a no-op", async () => {
+	expect(
+		await run(
+			Safe.try(function* () {
+				return 2;
+			}),
+		),
+	).toEqual(Outcome.succeed(2));
 });
 
 test("one async finalizer switches the rest of the close to awaited order", async () => {
-	const scope = new Scope();
 	const order: string[] = [];
-	scope.add(() => {
-		order.push("sync");
-	});
-	scope.add(async () => {
-		await new Promise((resolve) => setTimeout(resolve, 1));
-		order.push("async");
-	});
-	const closed = scope.close(Outcome.succeed(3));
-	expect(await closed).toEqual(Outcome.succeed(3));
+	const exit = await run(
+		Safe.try(function* () {
+			yield* Safe.defer(() => {
+				order.push("sync");
+			});
+			yield* Safe.defer(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 1));
+				order.push("async");
+			});
+			return 3;
+		}),
+	);
+	expect(exit).toEqual(Outcome.succeed(3));
 	expect(order).toEqual(["async", "sync"]);
+});
+
+test("an inner body's finalizers run before the outer body continues", async () => {
+	const order: string[] = [];
+	await run(
+		Safe.try(function* () {
+			yield* Safe.try(function* () {
+				yield* Safe.defer(() => {
+					order.push("inner");
+				});
+				return 0;
+			});
+			order.push("outer-continues");
+			return 1;
+		}),
+	);
+	expect(order).toEqual(["inner", "outer-continues"]);
 });

@@ -20,7 +20,32 @@ import {
 	REAL_FOREVER,
 	type Scheduler,
 } from "./scheduler.ts";
-import { Scope } from "./scope.ts";
+export type Finalizer = (outcome: Outcome<unknown, unknown>) => void | PromiseLike<void>;
+
+class Finalizers {
+	#finalizers: Finalizer[] | undefined;
+	#closed = false;
+
+	get closed(): boolean {
+		return this.#closed;
+	}
+
+	add(finalizer: Finalizer): void {
+		if (this.#closed) throw new Error("safe-ts: finalizer added after its owner closed");
+		const list = this.#finalizers;
+		if (list === undefined) this.#finalizers = [finalizer];
+		else list.push(finalizer);
+	}
+
+	close<A, E>(outcome: Outcome<A, E>): Outcome<A, E> | Promise<Outcome<A, E>> {
+		if (this.#closed) return outcome;
+		this.#closed = true;
+		const finalizers = this.#finalizers;
+		if (finalizers === undefined) return outcome;
+		this.#finalizers = undefined;
+		return runFinalizers(finalizers, finalizers.length - 1, outcome, undefined);
+	}
+}
 
 export interface Ctx {
 	readonly signal: AbortSignal;
@@ -29,26 +54,108 @@ export interface Ctx {
 
 	readonly deferInterrupt?: boolean;
 
-	readonly scope: Scope;
-
 	readonly clock: Clock;
+
+	readonly owner: {
+		readonly closed: boolean;
+		add(finalizer: Finalizer): void;
+		close<A, E>(outcome: Outcome<A, E>): Outcome<A, E> | Promise<Outcome<A, E>>;
+	};
 }
 
 export { NEVER_ABORTED } from "./scheduler.ts";
 
 export const deriveCtx = (
 	ctx: Ctx,
-	scope?: Scope,
-	signal?: AbortSignal,
-	restoreSignal?: AbortSignal,
-	deferInterrupt?: boolean,
-): Ctx => ({
-	signal: signal === undefined ? ctx.signal : signal,
-	restoreSignal: restoreSignal === undefined ? ctx.restoreSignal : restoreSignal,
-	deferInterrupt: deferInterrupt === undefined ? ctx.deferInterrupt : deferInterrupt,
-	scope: scope === undefined ? ctx.scope : scope,
-	clock: ctx.clock,
-});
+	options?: {
+		readonly fresh?: boolean;
+		readonly signal?: AbortSignal;
+		readonly restoreSignal?: AbortSignal;
+		readonly deferInterrupt?: boolean;
+	},
+): Ctx => {
+	const fresh = options?.fresh === true;
+	const signal = options?.signal;
+	const restoreSignal = options?.restoreSignal;
+	const deferInterrupt = options?.deferInterrupt;
+	return {
+		signal: signal === undefined ? ctx.signal : signal,
+		restoreSignal: restoreSignal === undefined ? ctx.restoreSignal : restoreSignal,
+		deferInterrupt: deferInterrupt === undefined ? ctx.deferInterrupt : deferInterrupt,
+		clock: ctx.clock,
+		owner: fresh ? new Finalizers() : ctx.owner,
+	};
+};
+
+export const newCtx = (options?: {
+	readonly signal?: AbortSignal;
+	readonly clock?: Clock;
+}): Ctx => {
+	const signal = options?.signal ?? NEVER_ABORTED;
+	return {
+		signal,
+		restoreSignal: signal,
+		deferInterrupt: undefined,
+		clock: options?.clock ?? Clocks.real,
+		owner: new Finalizers(),
+	};
+};
+
+export const closeCtx = <A, E>(
+	ctx: Ctx,
+	outcome: Outcome<A, E>,
+): Outcome<A, E> | Promise<Outcome<A, E>> => ctx.owner.close(outcome);
+
+export const addFinalizer = (ctx: Ctx, finalizer: Finalizer): void => {
+	ctx.owner.add(finalizer);
+};
+
+const settleFinalizers = <A, E>(
+	outcome: Outcome<A, E>,
+	defect: { readonly value: unknown } | undefined,
+): Outcome<A, E> =>
+	defect !== undefined && outcome._tag === "success" ? Outcome.die(defect.value) : outcome;
+
+const runFinalizers = <A, E>(
+	finalizers: Finalizer[],
+	at: number,
+	outcome: Outcome<A, E>,
+	defect: { readonly value: unknown } | undefined,
+): Outcome<A, E> | Promise<Outcome<A, E>> => {
+	let settled = defect;
+	for (let i = at; i >= 0; i--) {
+		let result: void | PromiseLike<void>;
+		try {
+			result = (finalizers[i] as Finalizer)(outcome);
+		} catch (thrown) {
+			settled ??= { value: thrown };
+			continue;
+		}
+		if (isThenable(result)) return runFinalizersAsync(finalizers, i - 1, outcome, settled, result);
+	}
+	return settleFinalizers(outcome, settled);
+};
+
+const runFinalizersAsync = async <A, E>(
+	finalizers: Finalizer[],
+	at: number,
+	outcome: Outcome<A, E>,
+	defect: { readonly value: unknown } | undefined,
+	first: PromiseLike<void>,
+): Promise<Outcome<A, E>> => {
+	let settled = defect;
+	let pending: void | PromiseLike<void> = first;
+	for (let i = at; ; i--) {
+		try {
+			await pending;
+		} catch (thrown) {
+			settled ??= { value: thrown };
+		}
+		if (i < 0) break;
+		pending = (finalizers[i] as Finalizer)(outcome);
+	}
+	return settleFinalizers(outcome, settled);
+};
 
 export type SafeOp<S extends AnySafe = AnySafe> = (safe: S) => AnySafe;
 type AnySafe = Safe<any, any>;
@@ -178,9 +285,9 @@ class SafeBase<A, E> {
 	static try<Y extends Yieldable, T>(body: () => AsyncGenerator<Y, T, any>): Safe<T, YieldError<Y>>;
 	static try(body: () => AnyGenerator): Safe<unknown, unknown> {
 		const sequence = new Safe((ctx) => {
-			const scope = new Scope();
-			const exit = drive(body(), deriveCtx(ctx, scope));
-			return isThenable(exit) ? exit.then((e) => scope.close(e)) : scope.close(exit);
+			const inner = deriveCtx(ctx, { fresh: true });
+			const exit = drive(body(), inner);
+			return isThenable(exit) ? exit.then((e) => closeCtx(inner, e)) : closeCtx(inner, exit);
 		});
 
 		sequence.sealed = true;
@@ -205,10 +312,13 @@ class SafeBase<A, E> {
 				outcome: Outcome<unknown, unknown>,
 			) => void | PromiseLike<void>;
 			return new Safe<A, E>((ctx) => {
-				const exit = exec(acquire, deriveCtx(ctx, undefined, NEVER_ABORTED, ctx.signal));
+				const exit = exec(
+					acquire,
+					deriveCtx(ctx, { signal: NEVER_ABORTED, restoreSignal: ctx.signal }),
+				);
 				const after = (out: Outcome<A, E>): Outcome<A, E> => {
 					if (out._tag !== "success") return out;
-					ctx.scope.add((scopeOutcome) => rel(out.value, scopeOutcome));
+					ctx.owner.add((scopeOutcome) => rel(out.value, scopeOutcome));
 					return ctx.signal.aborted ? Outcome.interrupt() : out;
 				};
 				return isThenable(exit) ? exit.then(after) : after(exit);
@@ -216,7 +326,7 @@ class SafeBase<A, E> {
 		}
 		const cleanup = first;
 		return new Safe<void, never>((ctx) => {
-			ctx.scope.add(cleanup);
+			ctx.owner.add(cleanup);
 			return ctx.signal.aborted ? Outcome.interrupt() : Outcome.succeed(undefined);
 		});
 	}
@@ -862,19 +972,11 @@ export const run = <A, E>(safe: Safe<A, E>, options?: RunOptions): Promise<Outco
 			(error) => rejectOutcome(error, mapErr) as Outcome<A, E>,
 		);
 	}
-	const root = new Scope();
-	const signal = opts.signal ?? NEVER_ABORTED;
-
-	const exit = exec(safe, {
-		signal,
-		restoreSignal: signal,
-		deferInterrupt: undefined,
-		scope: root,
-		clock: opts.clock ?? Clocks.real,
-	});
+	const root = newCtx(opts);
+	const exit = exec(safe, root);
 	return isThenable(exit)
-		? Promise.resolve(exit).then((o) => root.close(o))
-		: Promise.resolve(root.close(exit));
+		? Promise.resolve(exit).then((o) => closeCtx(root, o))
+		: Promise.resolve(closeCtx(root, exit));
 };
 
 export const runSync = <A, E>(safe: Safe<A, E>, options?: RunOptions): Outcome<A, E> => {
@@ -899,17 +1001,10 @@ export const runSync = <A, E>(safe: Safe<A, E>, options?: RunOptions): Outcome<A
 		if (async) return asyncProgram();
 		return Outcome.succeed(result as Awaited<A>) as Outcome<A, E>;
 	}
-	const root = new Scope();
-	const signal = opts.signal ?? NEVER_ABORTED;
-	const exit = exec(safe, {
-		signal,
-		restoreSignal: signal,
-		deferInterrupt: undefined,
-		scope: root,
-		clock: opts.clock ?? Clocks.real,
-	});
+	const root = newCtx(opts);
+	const exit = exec(safe, root);
 	if (isThenable(exit)) return asyncProgram();
-	const closed = root.close(exit);
+	const closed = closeCtx(root, exit);
 	return isThenable(closed) ? asyncProgram() : closed;
 };
 
