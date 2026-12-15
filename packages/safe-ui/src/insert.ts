@@ -67,11 +67,11 @@ const slotByte = (mount: Mount<unknown, unknown>): string => {
 
 export function toNode(child: ChildValue, host?: Host): Node {
 	const h = host ?? currentHost();
-	if (isNode(child)) return child;
-	if (child === null || child === undefined || child === false) return h.createComment("");
 	if (typeof child === "string" || typeof child === "number") {
 		return h.createText(String(child));
 	}
+	if (child === null || child === undefined || child === false) return h.createComment("");
+	if (isNode(child)) return child;
 	const fragment = h.createFragment();
 	for (const item of child) fragment.appendChild(toNode(item, h));
 	return fragment;
@@ -79,12 +79,52 @@ export function toNode(child: ChildValue, host?: Host): Node {
 
 export function insert(parent: Node, child: Child, marker?: Node, host?: Host): void {
 	const h = host ?? currentHost();
-	if (child instanceof Safe) {
+	if (typeof child !== "function" && !Array.isArray(child) && child instanceof Safe) {
 		place(parent, materialize(child, undefined, h), marker);
 		return;
 	}
 	if (typeof child === "function") {
 		const read = child as () => ChildValue;
+		if (h.live && !h.markers) {
+			const placeholder = unwrap(h.createText(""));
+			place(parent, placeholder, marker);
+			let placed: Node[] = [placeholder];
+			const unsub = watch(read, (next) => {
+				const first = placed[0];
+				const anchor = first?.parentNode ?? unwrap(parent);
+				const last = placed[placed.length - 1];
+				let ref: Node | null = last ? last.nextSibling : null;
+				if (ref !== null && ref.parentNode !== anchor) ref = null;
+				if (typeof next === "string" || typeof next === "number") {
+					if (placed.length === 1 && first !== undefined && "data" in first) {
+						(first as { data: string }).data = String(next);
+						return;
+					}
+					for (const n of placed) if (n.parentNode === anchor) anchor.removeChild(n);
+					const t = unwrap(h.createText(String(next)));
+					if (ref === null) anchor.appendChild(t);
+					else anchor.insertBefore(t, ref);
+					placed = [t];
+					return;
+				}
+				for (const n of placed) if (n.parentNode === anchor) anchor.removeChild(n);
+				placed = [];
+				const insertNode = (node: Node): void => {
+					const raw = unwrap(node);
+					const kids = raw.nodeType === 11 ? (Array.from(raw.childNodes) as Node[]) : [raw];
+					if (ref === null) anchor.appendChild(raw);
+					else anchor.insertBefore(raw, ref);
+					placed.push(...kids);
+				};
+				if (Array.isArray(next)) {
+					for (const item of next) insertNode(toNode(item, h));
+				} else {
+					insertNode(toNode(next, h));
+				}
+			});
+			defer(unsub);
+			return;
+		}
 		const start = h.createComment(regionData(h, "c"));
 		const end = h.createComment(closeData(h));
 		place(parent, start, marker);

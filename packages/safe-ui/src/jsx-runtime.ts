@@ -30,8 +30,11 @@ function renderJsx(tag: unknown, props: Record<string, unknown>): Node {
 function buildElement(tag: string, props: Record<string, unknown>): Node {
 	const host = currentHost();
 	const el = host.createElement(tag);
-	for (const [key, value] of Object.entries(props)) {
-		if (key === "children" || value === undefined || value === null) continue;
+	for (const key in props) {
+		if (key === "children") continue;
+		if (!Object.hasOwn(props, key)) continue;
+		const value = props[key];
+		if (value === undefined || value === null) continue;
 		setProp(el, key, value, host);
 	}
 	const { children } = props;
@@ -42,7 +45,11 @@ function buildElement(tag: string, props: Record<string, unknown>): Node {
 function bindChildren(parent: Node, children: unknown, host?: Host): void {
 	if (children === undefined || children === null || children === false) return;
 	if (Array.isArray(children)) {
-		for (const child of children) bindChildren(parent, child, host);
+		for (const child of children) {
+			if (Array.isArray(child)) bindChildren(parent, child, host);
+			else if (child !== undefined && child !== null && child !== false)
+				insert(parent, child as Child, undefined, host);
+		}
 		return;
 	}
 	insert(parent, children as Child, undefined, host);
@@ -72,4 +79,92 @@ export namespace JSX {
 	export interface IntrinsicElements {
 		[tag: string]: Record<string, unknown>;
 	}
+}
+
+function tplHoleToString(hole: unknown): string | null {
+	if (typeof hole === "string" || typeof hole === "number") return escapeTplText(String(hole));
+	if (Array.isArray(hole)) {
+		let out = "";
+		for (const item of hole) {
+			const part = tplHoleToString(item);
+			if (part === null) return null;
+			out += part;
+		}
+		return out;
+	}
+	if (hole !== null && typeof hole === "object" && "__rawHtml" in hole)
+		return (hole as { __rawHtml: string }).__rawHtml;
+	return null;
+}
+
+function escapeTplText(text: string): string {
+	let start = -1;
+	let out = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charCodeAt(i);
+		if (c === 38 || c === 60 || c === 62) {
+			if (start === -1) start = 0;
+			out += text.slice(start, i) + (c === 38 ? "&amp;" : c === 60 ? "&lt;" : "&gt;");
+			start = i + 1;
+		}
+	}
+	if (start === -1) return text;
+	return out + text.slice(start);
+}
+
+export function __jsxTpl(
+	tag: string,
+	openHtml: string,
+	closeHtml: string,
+	texts: string[],
+	holes: unknown[],
+	attrs: [string, string][] | null,
+): Node {
+	const host = currentHost();
+	if (host.rawText === true && host.createRawText !== undefined) {
+		let html = openHtml + (texts[0] ?? "");
+		for (let i = 0; i < holes.length; i++) {
+			const hole = holes[i];
+			if (Array.isArray(hole)) {
+				let failed = false;
+				for (const item of hole) {
+					const part = tplHoleToString(item);
+					if (part === null) {
+						failed = true;
+						break;
+					}
+					html += part;
+				}
+				if (failed) return buildTplDom(tag, texts, holes, attrs, host);
+			} else {
+				const part = tplHoleToString(hole);
+				if (part === null) return buildTplDom(tag, texts, holes, attrs, host);
+				html += part;
+			}
+			html += texts[i + 1] ?? "";
+		}
+		return host.createRawText(html + closeHtml);
+	}
+	return buildTplDom(tag, texts, holes, attrs, host);
+}
+
+function buildTplDom(
+	tag: string,
+	texts: string[],
+	holes: unknown[],
+	attrs: [string, string][] | null,
+	host: Host,
+): Node {
+	const el = host.createElement(tag);
+	if (attrs !== null) {
+		for (const [key, value] of attrs) setProp(el, key, value, host);
+	}
+	const first = texts[0] ?? "";
+	if (first !== "") insert(el, first, undefined, host);
+	for (let i = 0; i < holes.length; i++) {
+		insert(el, holes[i] as Child, undefined, host);
+		const next = texts[i + 1] ?? "";
+		if (next !== "") insert(el, next, undefined, host);
+	}
+	return el;
 }
