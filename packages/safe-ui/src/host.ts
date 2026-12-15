@@ -4,6 +4,8 @@ import { watch } from "./signal.ts";
 export interface Host {
 	readonly markers: boolean;
 	readonly live: boolean;
+	readonly rawText?: boolean;
+	createRawText?(data: string): Node;
 	createElement(tag: string): Element;
 	createText(data: string): Node;
 	createComment(data: string): Comment;

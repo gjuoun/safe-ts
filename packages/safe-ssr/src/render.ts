@@ -1,6 +1,6 @@
 import { Runtime, Safe } from "@gjuoun/safe-ts";
 import { type RenderInput, type RenderOptions, render } from "@gjuoun/safe-ui";
-import { createStringHost } from "./backend.ts";
+import { createServerStringHost } from "./backend.ts";
 import { serialize } from "./serialize.ts";
 import { SComment, SFrag } from "./snode.ts";
 
@@ -30,7 +30,7 @@ export async function renderToStringAsync(
 	input: RenderInput,
 	options?: RenderOptions,
 ): Promise<RenderToStringResult> {
-	const host = createStringHost();
+	const host = createServerStringHost();
 	const pending = new Set<Promise<unknown>>();
 	const app = Safe.try(function* () {
 		const node = yield* render(input, { ...options, pending }, host);
