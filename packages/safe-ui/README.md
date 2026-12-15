@@ -22,6 +22,22 @@ The UI package peers on the core, so exactly one `Safe` exists per process.
 | `store` / `indexArray` | reactive proxies and indexed arrays |
 | `defer` | cleanup registered on the current scope |
 
+## Signal layer
+
+`signal`/`computed`/`task`/`watch`/`batch`/`untrack` ship in this package: reads register on an
+observer stack, writes flush synchronously, and a `task` aborts its previous run when its inputs
+change. `Mount<A, E>` is what a `Safe` becomes once something observes it: one match covers every
+state a subscriber has to handle.
+
+```ts
+import { signal, watch } from "@gjuoun/safe-ui";
+
+const count = signal(0);
+const unsub = watch(() => count() * 2, (value) => console.log(value));
+count(5);
+unsub();
+```
+
 ## One `Safe`, activated — not copied
 
 Importing this package installs `component` on the core `Safe` object itself, through the core's
