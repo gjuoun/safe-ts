@@ -5,247 +5,538 @@ export type Mount<A, E> =
 	| { readonly _tag: "pending"; readonly previous?: Outcome<A, E> }
 	| Outcome<A, E>;
 
-interface SourceNode {
-	readonly subs: Set<Subscriber>;
+interface Link {
+	version: number;
+	dep: DepNode;
+	sub: SubNode;
+	prevDep: Link | undefined;
+	nextDep: Link | undefined;
+	prevSub: Link | undefined;
+	nextSub: Link | undefined;
 }
 
-interface Observer {
-	readonly deps: Set<SourceNode>;
+interface SignalNode<A> {
+	currentValue: A;
+	pendingValue: A;
+	subs: Link | undefined;
+	subsTail: Link | undefined;
+	flags: number;
+	equals: (prev: A, next: A) => boolean;
+	taskRef: TaskNode<any, any, any> | undefined;
 }
 
-interface Runnable extends Observer {
-	readonly alive: boolean;
-	run(): void;
+interface ComputedNode<A> {
+	value: A | undefined;
+	hasValue: boolean;
+	getter: (previousValue?: A) => A;
+	subs: Link | undefined;
+	subsTail: Link | undefined;
+	deps: Link | undefined;
+	depsTail: Link | undefined;
+	flags: number;
+	equals: (prev: A, next: A) => boolean;
 }
 
-type Subscriber = ComputedNode<any> | Runnable;
+interface EffectNode {
+	fn: () => void | (() => void);
+	cleanup: (() => void) | undefined;
+	subs: Link | undefined;
+	subsTail: Link | undefined;
+	deps: Link | undefined;
+	depsTail: Link | undefined;
+	flags: number;
+}
 
-const observerStack: Subscriber[] = [];
-const evalStack: ComputedNode<any>[] = [];
-const flushQueue = new Set<Runnable>();
-const marked = new Set<ComputedNode<any>>();
+type DepNode = SignalNode<any> | ComputedNode<any>;
+type SubNode = ComputedNode<any> | EffectNode;
+
+const Mutable = 1;
+const Watching = 2;
+const RecursedCheck = 4;
+const Recursed = 8;
+const Dirty = 16;
+const Pending = 32;
+
+let cycle = 0;
+let runDepth = 0;
 let batchDepth = 0;
-let flushing = false;
+let notifyIndex = 0;
+let queuedLength = 0;
+let activeSub: SubNode | undefined;
+const queued: EffectNode[] = [];
 
-const currentObserver = (): Subscriber | undefined => observerStack[observerStack.length - 1];
-
-function link(source: SourceNode, observer: Subscriber): void {
-	source.subs.add(observer);
-	observer.deps.add(source);
+function setActiveSub(sub: SubNode | undefined): SubNode | undefined {
+	const prevSub = activeSub;
+	activeSub = sub;
+	return prevSub;
 }
 
-function unlink(observer: Subscriber): void {
-	for (const source of observer.deps) {
-		source.subs.delete(observer);
-		if (source instanceof TaskNode) source.checkRelease();
+function link(dep: DepNode, sub: SubNode, version: number): void {
+	const prevDep = sub.depsTail;
+	if (prevDep !== undefined && prevDep.dep === dep) return;
+	const nextDep = prevDep !== undefined ? prevDep.nextDep : sub.deps;
+	if (nextDep !== undefined && nextDep.dep === dep) {
+		nextDep.version = version;
+		sub.depsTail = nextDep;
+		return;
 	}
-	observer.deps.clear();
+	const prevSub = dep.subsTail;
+	if (prevSub !== undefined && prevSub.version === version && prevSub.sub === sub) return;
+	const newLink: Link = {
+		version,
+		dep,
+		sub,
+		prevDep,
+		nextDep,
+		prevSub,
+		nextSub: undefined,
+	};
+	sub.depsTail = newLink;
+	dep.subsTail = newLink;
+	if (nextDep !== undefined) nextDep.prevDep = newLink;
+	if (prevDep !== undefined) prevDep.nextDep = newLink;
+	else sub.deps = newLink;
+	if (prevSub !== undefined) prevSub.nextSub = newLink;
+	else dep.subs = newLink;
 }
 
-function propagate(source: SourceNode): void {
-	for (const observer of [...source.subs]) {
-		if (observer instanceof ComputedNode) {
-			if (observer.dirty) continue;
-			observer.dirty = true;
-			marked.add(observer);
-			if (observer.subs.size > 0) observer.recompute();
-		} else if (observer.alive) {
-			flushQueue.add(observer);
+function unlink(l: Link, sub: SubNode = l.sub): Link | undefined {
+	const { dep, prevDep, nextDep, nextSub, prevSub } = l;
+	if (nextDep !== undefined) nextDep.prevDep = prevDep;
+	else sub.depsTail = prevDep;
+	if (prevDep !== undefined) prevDep.nextDep = nextDep;
+	else sub.deps = nextDep;
+	if (nextSub !== undefined) nextSub.prevSub = prevSub;
+	else dep.subsTail = prevSub;
+	if (prevSub !== undefined) prevSub.nextSub = nextSub;
+	else if ((dep.subs = nextSub) === undefined) unwatched(dep);
+	return nextDep;
+}
+
+function propagate(startLink: Link, innerWrite: boolean): void {
+	let next = startLink.nextSub;
+	let link: Link = startLink;
+	let stack: { value: Link | undefined; prev: typeof stack } | undefined;
+	top: do {
+		const sub: SubNode = link.sub;
+		let flags = sub.flags;
+		if (!(flags & (RecursedCheck | Recursed | Dirty | Pending))) {
+			sub.flags = flags | Pending;
+			if (innerWrite) sub.flags |= Recursed;
+		} else if (!(flags & (RecursedCheck | Recursed))) {
+			flags = 0;
+		} else if (!(flags & RecursedCheck)) {
+			sub.flags = (flags & ~Recursed) | Pending;
+		} else if (!(flags & (Dirty | Pending)) && isValidLink(link as Link, sub)) {
+			sub.flags = flags | (Recursed | Pending);
+			flags &= 1;
+		} else {
+			flags = 0;
 		}
+		if (flags & Watching) notify(sub as EffectNode);
+		if (flags & Mutable) {
+			const subSubs: Link | undefined = sub.subs;
+			if (subSubs !== undefined) {
+				const nextSub = (link = subSubs).nextSub;
+				if (nextSub !== undefined) {
+					stack = { value: next, prev: stack };
+					next = nextSub;
+				}
+				continue;
+			}
+		}
+		if (next !== undefined) {
+			link = next;
+			next = link.nextSub;
+			continue;
+		}
+		while (stack !== undefined) {
+			const lv = stack.value;
+			stack = stack.prev;
+			if (lv !== undefined) {
+				link = lv;
+				next = link.nextSub;
+				continue top;
+			}
+		}
+		break;
+	} while (true);
+}
+
+function checkDirty(startLink: Link | undefined, startSub: SubNode): boolean {
+	if (startLink === undefined) return false;
+	let link: Link | undefined = startLink;
+	let sub: SubNode = startSub;
+	let stack: { value: Link; prev: typeof stack } | undefined;
+	let checkDepth = 0;
+	let dirty = false;
+	top: do {
+		const dep: DepNode = (link as Link).dep;
+		const flags = dep.flags;
+		if (sub.flags & Dirty) {
+			dirty = true;
+		} else if ((flags & (Mutable | Dirty)) === (Mutable | Dirty)) {
+			const subs = dep.subs as Link;
+			if (update(dep)) {
+				if (subs.nextSub !== undefined) shallowPropagate(subs);
+				dirty = true;
+			}
+		} else if ((flags & (Mutable | Pending)) === (Mutable | Pending)) {
+			stack = { value: link as Link, prev: stack };
+			link = (dep as ComputedNode<any>).deps as Link;
+			sub = dep as SubNode;
+			++checkDepth;
+			continue;
+		}
+		if (!dirty) {
+			const nextDep: Link | undefined = (link as Link).nextDep;
+			if (nextDep !== undefined) {
+				link = nextDep;
+				continue;
+			}
+		}
+		while (checkDepth-- > 0) {
+			link = stack?.value as Link;
+			stack = stack?.prev;
+			if (dirty) {
+				const subs = sub.subs as Link;
+				if (update(sub as DepNode)) {
+					if (subs.nextSub !== undefined) shallowPropagate(subs);
+					sub = link.sub;
+					continue;
+				}
+				dirty = false;
+			} else {
+				sub.flags &= ~Pending;
+			}
+			sub = link.sub;
+			const nextDep: Link | undefined = (link as Link).nextDep;
+			if (nextDep !== undefined) {
+				link = nextDep;
+				continue top;
+			}
+		}
+		return dirty && !!sub.flags;
+	} while (true);
+}
+
+function shallowPropagate(startLink: Link): void {
+	let link: Link | undefined = startLink;
+	do {
+		const sub = link.sub;
+		const flags = sub.flags;
+		if ((flags & (Pending | Dirty)) === Pending) {
+			sub.flags = flags | Dirty;
+			if ((flags & (Watching | RecursedCheck)) === Watching) notify(sub as EffectNode);
+		}
+	} while ((link = link.nextSub) !== undefined);
+}
+
+function isValidLink(checkLink: Link, sub: SubNode): boolean {
+	let link = sub.depsTail;
+	while (link !== undefined) {
+		if (link === checkLink) return true;
+		link = link.prevDep;
+	}
+	return false;
+}
+
+function update(node: DepNode): boolean {
+	if ("getter" in node) return updateComputed(node);
+	return updateSignal(node);
+}
+
+function updateSignal(s: SignalNode<any>): boolean {
+	s.flags = Mutable;
+	if (s.equals(s.currentValue, s.pendingValue)) {
+		s.pendingValue = s.currentValue;
+		return false;
+	}
+	s.currentValue = s.pendingValue;
+	return true;
+}
+
+function updateComputed<A>(c: ComputedNode<A>): boolean {
+	c.depsTail = undefined;
+	c.flags = Mutable | RecursedCheck;
+	const prevSub = setActiveSub(c);
+	try {
+		++cycle;
+		const oldValue = c.value;
+		const next = c.getter(oldValue);
+		if (c.hasValue && c.equals(oldValue as A, next)) return false;
+		c.value = next;
+		c.hasValue = true;
+		return true;
+	} catch (err) {
+		c.flags |= Dirty;
+		throw err;
+	} finally {
+		activeSub = prevSub;
+		c.flags &= ~RecursedCheck;
+		purgeDeps(c);
 	}
 }
 
-function sweep(): void {
-	if (marked.size === 0) return;
-	for (const node of marked) {
-		if (node.dirty && node.subs.size === 0) unlink(node);
+function unwatched(node: DepNode | EffectNode): void {
+	if ("getter" in node) {
+		const c = node as ComputedNode<any>;
+		if (c.depsTail !== undefined) {
+			c.flags = Mutable | Dirty;
+			disposeAllDepsInReverse(c);
+		}
+	} else if ("currentValue" in node) {
+		const s = node as SignalNode<any>;
+		if (s.taskRef !== undefined) s.taskRef.scheduleRelease();
+	} else {
+		disposeEffect(node as EffectNode);
 	}
-	marked.clear();
+}
+
+function disposeAllDepsInReverse(sub: SubNode): void {
+	let link = sub.depsTail;
+	while (link !== undefined) {
+		const prev = link.prevDep;
+		unlink(link, sub);
+		link = prev;
+	}
+}
+
+function purgeDeps(sub: SubNode): void {
+	const depsTail = sub.depsTail;
+	let dep = depsTail !== undefined ? depsTail.nextDep : sub.deps;
+	while (dep !== undefined) dep = unlink(dep, sub);
+}
+
+function notify(effect: EffectNode): void {
+	let insertIndex = queuedLength;
+	const firstInsertedIndex = insertIndex;
+	let cur: EffectNode | undefined = effect;
+	do {
+		queued[insertIndex++] = cur;
+		cur.flags &= ~Watching;
+		const nextEffect = cur.subs?.sub;
+		if (nextEffect === undefined || !(nextEffect.flags & Watching)) break;
+		cur = nextEffect as EffectNode;
+	} while (true);
+	queuedLength = insertIndex;
+	let lo = firstInsertedIndex;
+	let hi = insertIndex;
+	while (lo < --hi) {
+		const left = queued[lo] as EffectNode;
+		queued[lo++] = queued[hi] as EffectNode;
+		queued[hi] = left;
+	}
 }
 
 function flush(): void {
-	if (flushing || batchDepth > 0) return;
-	flushing = true;
 	try {
-		for (;;) {
-			const next = flushQueue.values().next();
-			if (next.done === true) break;
-			const watcher = next.value;
-			flushQueue.delete(watcher);
-			watcher.run();
+		while (notifyIndex < queuedLength) {
+			const effect = queued[notifyIndex] as EffectNode;
+			queued[notifyIndex++] = undefined as unknown as EffectNode;
+			runEffect(effect);
 		}
 	} finally {
-		flushing = false;
-	}
-	sweep();
-}
-
-class Watcher<T> implements Runnable {
-	readonly deps = new Set<SourceNode>();
-	alive = true;
-
-	constructor(
-		readonly fn: () => T,
-		readonly notify: (value: T) => void,
-	) {}
-
-	run(): void {
-		if (!this.alive) return;
-		unlink(this);
-		observerStack.push(this);
-		let value: T;
-		try {
-			value = this.fn();
-		} finally {
-			observerStack.pop();
+		while (notifyIndex < queuedLength) {
+			const effect = queued[notifyIndex] as EffectNode;
+			queued[notifyIndex++] = undefined as unknown as EffectNode;
+			effect.flags |= Watching | Recursed;
 		}
-		this.notify(value);
-	}
-
-	kill(): void {
-		if (!this.alive) return;
-		this.alive = false;
-		unlink(this);
+		notifyIndex = 0;
+		queuedLength = 0;
 	}
 }
 
-class HostListener<T> implements Runnable {
-	readonly deps = new Set<SourceNode>();
-	alive = true;
-
-	constructor(
-		readonly read: () => T,
-		readonly notify: (value: T) => void,
-	) {}
-
-	run(): void {
-		if (this.alive) this.notify(this.read());
-	}
-
-	kill(): void {
-		this.alive = false;
+function runEffect(e: EffectNode): void {
+	const flags = e.flags;
+	if (
+		flags & Dirty ||
+		(flags & Pending && (checkDirty(e.deps, e) || (e.flags = flags & ~Pending, false)))
+	) {
+		if (e.cleanup !== undefined) {
+			runCleanup(e);
+			if (!e.flags) return;
+		}
+		e.depsTail = undefined;
+		e.flags = Watching | RecursedCheck;
+		const prevSub = setActiveSub(e);
+		try {
+			++cycle;
+			++runDepth;
+			const c = e.fn();
+				e.cleanup = typeof c === "function" ? c : undefined;
+		} finally {
+			--runDepth;
+			activeSub = prevSub;
+			e.flags &= ~RecursedCheck;
+			purgeDeps(e);
+		}
+	} else if (e.deps !== undefined) {
+		e.flags = Watching;
 	}
 }
 
-function subscribeHost<T>(
-	source: SourceNode,
-	read: () => T,
-	notify: (value: T) => void,
-): () => void {
-	const listener = new HostListener(read, notify);
-	source.subs.add(listener);
+function runCleanup(e: EffectNode): void {
+	const cleanup = e.cleanup;
+	e.cleanup = undefined;
+	const prevSub = activeSub;
+	activeSub = undefined;
+	try {
+		cleanup?.();
+	} finally {
+		activeSub = prevSub;
+	}
+}
+
+function disposeEffect(e: EffectNode): void {
+	e.flags = 0;
+	disposeAllDepsInReverse(e);
+	const sub = e.subs;
+	if (sub !== undefined) unlink(sub);
+	if (e.cleanup !== undefined) runCleanup(e);
+}
+
+function createEffect(fn: () => void | (() => void)): () => void {
+	const e: EffectNode = {
+		fn,
+		cleanup: undefined,
+		subs: undefined,
+		subsTail: undefined,
+		deps: undefined,
+		depsTail: undefined,
+		flags: Watching | RecursedCheck,
+	};
+	const prevSub = setActiveSub(e);
+	try {
+		++runDepth;
+		const c = fn();
+		e.cleanup = typeof c === "function" ? c : undefined;
+	} finally {
+		--runDepth;
+		activeSub = prevSub;
+		e.flags &= ~RecursedCheck;
+	}
+	let stopped = false;
 	return () => {
-		listener.kill();
-		source.subs.delete(listener);
-		if (source instanceof TaskNode) source.checkRelease();
+		if (stopped) return;
+		stopped = true;
+		disposeEffect(e);
 	};
 }
 
-class SignalNode<A> implements SourceNode {
-	readonly subs = new Set<Subscriber>();
-
-	constructor(
-		private current: A,
-		private readonly equals: (prev: A, next: A) => boolean = Object.is,
-	) {}
-
-	get(): A {
-		const observer = currentObserver();
-		if (observer !== undefined) link(this, observer);
-		return this.current;
-	}
-
-	peek(): A {
-		return this.current;
-	}
-
-	set(value: A): void {
-		if (this.equals(this.current, value)) return;
-		this.current = value;
-		try {
-			propagate(this);
-		} finally {
-			flush();
+function commitSignal(s: SignalNode<any>): void {
+	if (s.flags & Dirty) {
+		if (updateSignal(s)) {
+			const subs = s.subs;
+			if (subs !== undefined) shallowPropagate(subs);
 		}
 	}
 }
 
-class ComputedNode<A> implements Observer, SourceNode {
-	readonly subs = new Set<Subscriber>();
-	readonly deps = new Set<SourceNode>();
-	dirty = true;
-	private value!: A;
-	private hasValue = false;
+function readSignal<A>(s: SignalNode<A>): A {
+	commitSignal(s);
+	const sub = activeSub;
+	if (sub !== undefined) link(s, sub, cycle);
+	return s.currentValue;
+}
 
-	constructor(
-		readonly fn: () => A,
-		private readonly equals: (prev: A, next: A) => boolean = Object.is,
-	) {}
-
-	get(): A {
-		const value = this.pull();
-		const observer = currentObserver();
-		if (observer !== undefined) link(this, observer);
-		return value;
-	}
-
-	peek(): A {
-		return this.pull();
-	}
-
-	private pull(): A {
-		if (this.dirty) this.recompute();
-		if (evalStack.length === 0) flush();
-		return this.value;
-	}
-
-	recompute(): void {
-		if (evalStack.includes(this)) {
-			throw new Error("safe-ts signal: computed dependency cycle");
+function writeSignal<A>(s: SignalNode<A>, value: A): void {
+	if (!s.equals(s.pendingValue, value)) {
+		s.pendingValue = value;
+		s.flags = Mutable | Dirty;
+		const subs = s.subs;
+		if (subs !== undefined) {
+			propagate(subs, !!runDepth);
+			if (!batchDepth) flush();
 		}
-		unlink(this);
-		evalStack.push(this);
-		observerStack.push(this);
-		let next: A;
-		try {
-			next = this.fn();
-		} finally {
-			observerStack.pop();
-			evalStack.pop();
-		}
-		this.dirty = false;
-		marked.delete(this);
-		if (this.hasValue && this.equals(this.value, next)) return;
-		this.hasValue = true;
-		this.value = next;
-		propagate(this);
 	}
 }
 
-class TaskNode<A, E, Args extends unknown[]> implements SourceNode {
-	readonly subs = new Set<Subscriber>();
-	private mount: Mount<A, E> = { _tag: "initial" };
+function readComputed<A>(c: ComputedNode<A>): A {
+	if (c.flags & RecursedCheck) {
+		throw new Error("safe-ts signal: computed dependency cycle");
+	}
+	const flags = c.flags;
+	if (
+		flags & Dirty ||
+		(flags & Pending && (checkDirty(c.deps, c) || (c.flags = flags & ~Pending, false)))
+	) {
+		if (updateComputed(c)) {
+			const subs = c.subs;
+			if (subs !== undefined) shallowPropagate(subs);
+		}
+	} else if (!flags) {
+		c.flags = Mutable | RecursedCheck;
+		const prevSub = setActiveSub(c);
+		try {
+			c.value = c.getter();
+			c.hasValue = true;
+		} catch (err) {
+			c.flags |= Dirty;
+			throw err;
+		} finally {
+			activeSub = prevSub;
+			c.flags &= ~RecursedCheck;
+		}
+	}
+	const sub = activeSub;
+	if (sub !== undefined) link(c, sub, cycle);
+	return c.value as A;
+}
+
+function peekComputed<A>(c: ComputedNode<A>): A {
+	const prevSub = setActiveSub(undefined);
+	try {
+		return readComputed(c);
+	} finally {
+		activeSub = prevSub;
+	}
+}
+
+function subscribeTo<A>(read: () => A, notify: (value: A) => void): () => void {
+	let first = true;
+	return createEffect(() => {
+		const value = read();
+		if (first) {
+			first = false;
+			return;
+		}
+		untrack(() => notify(value));
+	});
+}
+
+class TaskNode<A, E, Args extends unknown[]> {
+	readonly mountNode: SignalNode<Mount<A, E>>;
 	private settled: Outcome<A, E> | undefined;
 	private args: Args | undefined;
-	private watcher: Watcher<Safe<A, E>> | undefined;
+	private stopEffect: (() => void) | undefined;
 	private controller: AbortController | undefined;
 	private started = false;
 	private releaseScheduled = false;
 
-	constructor(private readonly fn: (...args: Args) => Safe<A, E>) {}
+	constructor(private readonly fn: (...args: Args) => Safe<A, E>) {
+		this.mountNode = {
+			currentValue: { _tag: "initial" },
+			pendingValue: { _tag: "initial" },
+			subs: undefined,
+			subsTail: undefined,
+			flags: Mutable,
+			equals: Object.is,
+			taskRef: undefined,
+		};
+		this.mountNode.taskRef = this as unknown as TaskNode<any, any, any>;
+	}
 
 	get(): Mount<A, E> {
-		const observer = currentObserver();
-		if (observer !== undefined) {
-			const first = this.subs.size === 0;
-			link(this, observer);
-			if (first) this.scheduleActivation();
-		}
-		return this.mount;
+		const wasUnwatched = this.mountNode.subs === undefined;
+		const value = readSignal(this.mountNode);
+		if (wasUnwatched) this.scheduleActivation();
+		return value;
 	}
 
 	peek(): Mount<A, E> {
-		return this.mount;
+		commitSignal(this.mountNode);
+		return this.mountNode.currentValue;
 	}
 
 	call(...args: Args): void {
@@ -255,33 +546,36 @@ class TaskNode<A, E, Args extends unknown[]> implements SourceNode {
 		this.startRun(safe);
 	}
 
-	checkRelease(): void {
-		if (this.releaseScheduled || this.subs.size > 0) return;
+	scheduleRelease(): void {
+		if (this.releaseScheduled) return;
 		this.releaseScheduled = true;
 		queueMicrotask(() => {
 			this.releaseScheduled = false;
-			if (this.subs.size === 0) this.release();
+			if (this.mountNode.subs === undefined) this.release();
 		});
 	}
 
 	private scheduleActivation(): void {
 		queueMicrotask(() => {
-			if (this.watcher === undefined && this.subs.size > 0) this.activate();
+			if (this.stopEffect === undefined && this.mountNode.subs !== undefined) this.activate();
 		});
 	}
 
 	private activate(): void {
-		this.watcher = new Watcher(
-			() => this.fn(...(this.args ?? ([] as unknown as Args))),
-			(safe) => this.startRun(safe),
-		);
-		if (this.fn.length === 0 || this.started) this.watcher.run();
+		if (this.fn.length === 0) {
+			this.stopEffect = createEffect(() => {
+				const safe = this.fn(...((this.args ?? []) as unknown as Args));
+				untrack(() => this.startRun(safe));
+			});
+		} else if (this.started) {
+			this.startRun(untrack(() => this.fn(...((this.args ?? []) as unknown as Args))));
+		}
 	}
 
 	private release(): void {
-		if (this.watcher !== undefined) {
-			this.watcher.kill();
-			this.watcher = undefined;
+		if (this.stopEffect !== undefined) {
+			this.stopEffect();
+			this.stopEffect = undefined;
 		}
 		if (this.controller !== undefined) {
 			this.controller.abort();
@@ -296,23 +590,13 @@ class TaskNode<A, E, Args extends unknown[]> implements SourceNode {
 		}
 		const controller = new AbortController();
 		this.controller = controller;
-		this.mount = { _tag: "pending", previous: this.settled };
-		try {
-			propagate(this);
-		} finally {
-			flush();
-		}
+		writeSignal(this.mountNode, { _tag: "pending", previous: this.settled });
 		Runtime.run(safe, { signal: controller.signal }).then((outcome) => {
 			if (this.controller !== controller) return;
 			this.controller = undefined;
 			if (outcome._tag === "interrupt") return;
 			this.settled = outcome;
-			this.mount = outcome;
-			try {
-				propagate(this);
-			} finally {
-				flush();
-			}
+			writeSignal(this.mountNode, outcome);
 		});
 	}
 }
@@ -342,26 +626,47 @@ export interface SignalOptions<A> {
 }
 
 export function signal<A>(value: A, options?: SignalOptions<A>): Signal<A> {
-	const node = new SignalNode(value, options?.equals);
+	const node: SignalNode<A> = {
+		currentValue: value,
+		pendingValue: value,
+		subs: undefined,
+		subsTail: undefined,
+		flags: Mutable,
+		equals: options?.equals ?? Object.is,
+		taskRef: undefined,
+	};
 	const accessor = (...args: [next?: A]): unknown => {
-		if (args.length === 0) return node.get();
-		node.set(args[0] as A);
+		if (args.length === 0) return readSignal(node);
+		writeSignal(node, args[0] as A);
 		return undefined;
 	};
 	return Object.assign(accessor, {
-		peek: (): A => node.peek(),
+		peek: (): A => {
+			commitSignal(node);
+			return node.currentValue;
+		},
 		subscribe: (notify: (value: A) => void): (() => void) =>
-			subscribeHost(node, () => node.peek(), notify),
+			subscribeTo(() => readSignal(node), notify),
 	}) as Signal<A>;
 }
 
 export function computed<A>(fn: () => A, options?: SignalOptions<A>): Computed<A> {
-	const node = new ComputedNode(fn, options?.equals);
-	const accessor = (): A => node.get();
+	const node: ComputedNode<A> = {
+		value: undefined,
+		hasValue: false,
+		getter: fn,
+		subs: undefined,
+		subsTail: undefined,
+		deps: undefined,
+		depsTail: undefined,
+		flags: 0,
+		equals: options?.equals ?? Object.is,
+	};
+	const accessor = (): A => readComputed(node);
 	return Object.assign(accessor, {
-		peek: (): A => node.peek(),
+		peek: (): A => peekComputed(node),
 		subscribe: (notify: (value: A) => void): (() => void) =>
-			subscribeHost(node, () => node.peek(), notify),
+			subscribeTo(() => readComputed(node), notify),
 	}) as Computed<A>;
 }
 
@@ -372,7 +677,7 @@ export function task<A, E, Args extends unknown[]>(
 export function task<A, E, Args extends unknown[]>(
 	fn: (...args: Args) => Safe<A, E>,
 ): Task<A, E, Args> {
-	const node = new TaskNode(fn);
+	const node = new TaskNode<A, E, Args>(fn);
 	const accessor = (): Mount<A, E> => node.get();
 	return Object.defineProperties(accessor, {
 		peek: {
@@ -382,7 +687,7 @@ export function task<A, E, Args extends unknown[]>(
 		},
 		subscribe: {
 			value: (notify: (mount: Mount<A, E>) => void): (() => void) =>
-				subscribeHost(node, () => node.peek(), notify),
+				subscribeTo(() => node.get(), notify),
 			writable: true,
 			configurable: true,
 		},
@@ -398,27 +703,27 @@ export function watch<A>(
 	source: Signal<A> | Computed<A> | (() => A),
 	notify: (value: A) => void,
 ): () => void {
-	const watcher = new Watcher(source as () => A, notify);
-	watcher.run();
-	return () => watcher.kill();
+	const read = source as () => A;
+	return createEffect(() => {
+		const value = read();
+		untrack(() => notify(value));
+	});
 }
 
 export function batch<A>(fn: () => A): A {
-	batchDepth++;
+	++batchDepth;
 	try {
 		return fn();
 	} finally {
-		batchDepth--;
-		if (batchDepth === 0) flush();
+		if (--batchDepth === 0) flush();
 	}
 }
 
 export function untrack<A>(fn: () => A): A {
-	const saved = observerStack.length;
-	observerStack.length = 0;
+	const prevSub = setActiveSub(undefined);
 	try {
 		return fn();
 	} finally {
-		observerStack.length = saved;
+		activeSub = prevSub;
 	}
 }
