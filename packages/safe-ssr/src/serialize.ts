@@ -1,4 +1,4 @@
-import { SComment, SElement, SFrag, SRawText, type SNode, SText } from "./snode.ts";
+import { SComment, SElement, SFrag, type SNode, SRawText, SText } from "./snode.ts";
 
 const VOID = new Set([
 	"area",

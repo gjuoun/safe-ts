@@ -83,23 +83,48 @@ export class SElement extends SParent {
 	private _accessorProps: [string, () => unknown][] | undefined;
 
 	get attrs(): Map<string, string> {
-		return (this._attrs ??= new Map());
+		let attrs = this._attrs;
+		if (attrs === undefined) {
+			attrs = new Map();
+			this._attrs = attrs;
+		}
+		return attrs;
 	}
 
 	get listeners(): [string, EventListener][] {
-		return (this._listeners ??= []);
+		let listeners = this._listeners;
+		if (listeners === undefined) {
+			listeners = [];
+			this._listeners = listeners;
+		}
+		return listeners;
 	}
 
 	get refs(): unknown[] {
-		return (this._refs ??= []);
+		let refs = this._refs;
+		if (refs === undefined) {
+			refs = [];
+			this._refs = refs;
+		}
+		return refs;
 	}
 
 	get directives(): unknown[] {
-		return (this._directives ??= []);
+		let directives = this._directives;
+		if (directives === undefined) {
+			directives = [];
+			this._directives = directives;
+		}
+		return directives;
 	}
 
 	get accessorProps(): [string, () => unknown][] {
-		return (this._accessorProps ??= []);
+		let accessorProps = this._accessorProps;
+		if (accessorProps === undefined) {
+			accessorProps = [];
+			this._accessorProps = accessorProps;
+		}
+		return accessorProps;
 	}
 
 	peekAttrs(): Map<string, string> | undefined {
@@ -121,7 +146,6 @@ export class SElement extends SParent {
 	peekAccessorProps(): [string, () => unknown][] | undefined {
 		return this._accessorProps;
 	}
-
 
 	constructor(readonly tagName: string) {
 		super();

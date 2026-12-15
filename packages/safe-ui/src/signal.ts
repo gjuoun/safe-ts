@@ -38,7 +38,7 @@ interface ComputedNode<A> {
 }
 
 interface EffectNode {
-	fn: () => void | (() => void);
+	fn: () => unknown;
 	cleanup: (() => void) | undefined;
 	subs: Link | undefined;
 	subsTail: Link | undefined;
@@ -109,7 +109,10 @@ function unlink(l: Link, sub: SubNode = l.sub): Link | undefined {
 	if (nextSub !== undefined) nextSub.prevSub = prevSub;
 	else dep.subsTail = prevSub;
 	if (prevSub !== undefined) prevSub.nextSub = nextSub;
-	else if ((dep.subs = nextSub) === undefined) unwatched(dep);
+	else {
+		dep.subs = nextSub;
+		if (nextSub === undefined) unwatched(dep);
+	}
 	return nextDep;
 }
 
@@ -117,7 +120,7 @@ function propagate(startLink: Link, innerWrite: boolean): void {
 	let next = startLink.nextSub;
 	let link: Link = startLink;
 	let stack: { value: Link | undefined; prev: typeof stack } | undefined;
-	top: do {
+	top: for (;;) {
 		const sub: SubNode = link.sub;
 		let flags = sub.flags;
 		if (!(flags & (RecursedCheck | Recursed | Dirty | Pending))) {
@@ -137,7 +140,8 @@ function propagate(startLink: Link, innerWrite: boolean): void {
 		if (flags & Mutable) {
 			const subSubs: Link | undefined = sub.subs;
 			if (subSubs !== undefined) {
-				const nextSub = (link = subSubs).nextSub;
+				link = subSubs;
+				const nextSub = link.nextSub;
 				if (nextSub !== undefined) {
 					stack = { value: next, prev: stack };
 					next = nextSub;
@@ -160,7 +164,7 @@ function propagate(startLink: Link, innerWrite: boolean): void {
 			}
 		}
 		break;
-	} while (true);
+	}
 }
 
 function checkDirty(startLink: Link | undefined, startSub: SubNode): boolean {
@@ -170,7 +174,7 @@ function checkDirty(startLink: Link | undefined, startSub: SubNode): boolean {
 	let stack: { value: Link; prev: typeof stack } | undefined;
 	let checkDepth = 0;
 	let dirty = false;
-	top: do {
+	top: for (;;) {
 		const dep: DepNode = (link as Link).dep;
 		const flags = dep.flags;
 		if (sub.flags & Dirty) {
@@ -217,7 +221,7 @@ function checkDirty(startLink: Link | undefined, startSub: SubNode): boolean {
 			}
 		}
 		return dirty && !!sub.flags;
-	} while (true);
+	}
 }
 
 function shallowPropagate(startLink: Link): void {
@@ -229,7 +233,8 @@ function shallowPropagate(startLink: Link): void {
 			sub.flags = flags | Dirty;
 			if ((flags & (Watching | RecursedCheck)) === Watching) notify(sub as EffectNode);
 		}
-	} while ((link = link.nextSub) !== undefined);
+		link = link.nextSub;
+	} while (link !== undefined);
 }
 
 function isValidLink(checkLink: Link, sub: SubNode): boolean {
@@ -312,13 +317,13 @@ function notify(effect: EffectNode): void {
 	let insertIndex = queuedLength;
 	const firstInsertedIndex = insertIndex;
 	let cur: EffectNode | undefined = effect;
-	do {
+	for (;;) {
 		queued[insertIndex++] = cur;
 		cur.flags &= ~Watching;
 		const nextEffect = cur.subs?.sub;
 		if (nextEffect === undefined || !(nextEffect.flags & Watching)) break;
 		cur = nextEffect as EffectNode;
-	} while (true);
+	}
 	queuedLength = insertIndex;
 	let lo = firstInsertedIndex;
 	let hi = insertIndex;
@@ -349,10 +354,12 @@ function flush(): void {
 
 function runEffect(e: EffectNode): void {
 	const flags = e.flags;
-	if (
-		flags & Dirty ||
-		(flags & Pending && (checkDirty(e.deps, e) || (e.flags = flags & ~Pending, false)))
-	) {
+	let shouldRun = (flags & Dirty) !== 0;
+	if (!shouldRun && flags & Pending) {
+		shouldRun = checkDirty(e.deps, e);
+		if (!shouldRun) e.flags = flags & ~Pending;
+	}
+	if (shouldRun) {
 		if (e.cleanup !== undefined) {
 			runCleanup(e);
 			if (!e.flags) return;
@@ -364,7 +371,7 @@ function runEffect(e: EffectNode): void {
 			++cycle;
 			++runDepth;
 			const c = e.fn();
-				e.cleanup = typeof c === "function" ? c : undefined;
+			e.cleanup = typeof c === "function" ? (c as () => void) : undefined;
 		} finally {
 			--runDepth;
 			activeSub = prevSub;
@@ -396,7 +403,7 @@ function disposeEffect(e: EffectNode): void {
 	if (e.cleanup !== undefined) runCleanup(e);
 }
 
-function createEffect(fn: () => void | (() => void)): () => void {
+function createEffect(fn: () => unknown): () => void {
 	const e: EffectNode = {
 		fn,
 		cleanup: undefined,
@@ -410,7 +417,7 @@ function createEffect(fn: () => void | (() => void)): () => void {
 	try {
 		++runDepth;
 		const c = fn();
-		e.cleanup = typeof c === "function" ? c : undefined;
+		e.cleanup = typeof c === "function" ? (c as () => void) : undefined;
 	} finally {
 		--runDepth;
 		activeSub = prevSub;
@@ -457,10 +464,12 @@ function readComputed<A>(c: ComputedNode<A>): A {
 		throw new Error("safe-ts signal: computed dependency cycle");
 	}
 	const flags = c.flags;
-	if (
-		flags & Dirty ||
-		(flags & Pending && (checkDirty(c.deps, c) || (c.flags = flags & ~Pending, false)))
-	) {
+	let recompute = (flags & Dirty) !== 0;
+	if (!recompute && flags & Pending) {
+		recompute = checkDirty(c.deps, c);
+		if (!recompute) c.flags = flags & ~Pending;
+	}
+	if (recompute) {
 		if (updateComputed(c)) {
 			const subs = c.subs;
 			if (subs !== undefined) shallowPropagate(subs);
