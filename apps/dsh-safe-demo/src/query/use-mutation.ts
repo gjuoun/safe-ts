@@ -1,5 +1,5 @@
-import type { Mount, Safe } from "@gjuoun/safe-ts";
-import { task } from "@gjuoun/safe-ts";
+import type { Safe } from "@gjuoun/safe-ts";
+import { type Mount, task } from "@gjuoun/safe-ui";
 import { cleanup, type Signal, signal } from "nsh";
 
 export interface MutationOptions<A, E, V> {

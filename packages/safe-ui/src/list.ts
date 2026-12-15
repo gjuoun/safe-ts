@@ -1,8 +1,9 @@
-import { type Computed, Outcome, type Signal, signal } from "@gjuoun/safe-ts";
+import { Outcome } from "@gjuoun/safe-ts";
 import { type Ctx, closeCtx, newCtx } from "@gjuoun/safe-ts/internal";
 import { currentCtx, defer, popCtx, pushCtx } from "./defer.ts";
 import { currentHost } from "./host.ts";
 import { type ChildValue, insert, toNode } from "./insert.ts";
+import { type Computed, type Signal, signal } from "./signal.ts";
 
 export type ItemValue = Node | string | number | null | undefined | false;
 

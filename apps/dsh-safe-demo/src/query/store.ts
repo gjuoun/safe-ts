@@ -1,5 +1,5 @@
-import type { Mount, Outcome, Safe, Task } from "@gjuoun/safe-ts";
-import { task } from "@gjuoun/safe-ts";
+import type { Outcome, Safe } from "@gjuoun/safe-ts";
+import { type Mount, type Task, task } from "@gjuoun/safe-ui";
 import { cleanup, type Signal, signal } from "nsh";
 import { device } from "./device";
 import type { DeviceStore } from "./device.store";

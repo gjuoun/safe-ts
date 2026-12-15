@@ -3,12 +3,12 @@
 What the `feat/ui-signal` branch landed: a pure signal reactive layer and a
 minimal DOM rendering layer, green on every gate. This chapter reports the
 surface, the semantics, the evidence and the limits; the design notes behind
-the semantics live in [ARCHITECTURE.md](../../ARCHITECTURE.md), and the
+the semantics live in [ARCHITECTURE.md](../../../safe-ui/ARCHITECTURE.md), and the
 walkthrough is [11-getting-started-ui.md](./11-getting-started-ui.md).
 
 ## What was built
 
-**`src/signal.ts` — the reactive layer** (~340 lines, no fibers):
+**`packages/safe-ui/src/signal.ts` — the reactive layer** (~430 lines, no fibers):
 
 | export | role |
 |---|---|
@@ -19,7 +19,7 @@ walkthrough is [11-getting-started-ui.md](./11-getting-started-ui.md).
 | `batch(fn)` / `untrack(fn)` | merged flush / unregistered reads |
 | `Mount<A, E>` | `initial \| pending(previous?) \| Outcome<A, E>` — the state space of a task |
 
-**`src/ui/` — the render layer** (no VDOM, components run once):
+**`packages/safe-ui/src/` — the render layer** (no VDOM, components run once):
 
 | module | role |
 |---|---|
@@ -32,7 +32,7 @@ walkthrough is [11-getting-started-ui.md](./11-getting-started-ui.md).
 | `list.ts` | `mapArray(list, mapFn)` — reference-keyed diff, per-item scope, live index; `<For>` wraps it |
 | `context.ts` | `provide`/`use` — context over the ambient scope chain; `contextKey<T>()` |
 | `control.ts` | `Show`/`Switch`/`Match` — branch-lazy conditionals returning accessors |
-| `index.ts` | the `@gjuoun/safe-ui` surface: core `Safe` activated with `component`, plus the signal layer re-exports |
+| `index.ts` | the `@gjuoun/safe-ui` surface: core `Safe` activated with `component`, plus the signal layer exports |
 
 ## The semantics in short
 
@@ -45,7 +45,7 @@ unread is unneeded. Task activation and release are deferred to microtasks,
 so an observer re-run never observes its own churn.
 
 ```ts
-import { computed, signal, watch } from "@gjuoun/safe-ts";
+import { computed, signal, watch } from "@gjuoun/safe-ui";
 
 const count = signal(1);
 const double = computed(() => count() * 2);
@@ -71,7 +71,8 @@ themselves), and `pending` carries the last settled outcome so the UI need
 not flash back to a loading state.
 
 ```ts
-import { type Mount, Safe, task } from "@gjuoun/safe-ts";
+import { Safe } from "@gjuoun/safe-ts";
+import { type Mount, task } from "@gjuoun/safe-ui";
 
 const user = task(() => Safe.ok("ada"));
 const mount: Mount<string, never> = user.peek();

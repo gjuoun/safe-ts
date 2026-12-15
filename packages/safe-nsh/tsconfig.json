@@ -6,6 +6,8 @@
 		"types": [],
 		"paths": {
 			"@gjuoun/safe-ts": ["../safe-ts/src/index.ts"],
+			"@gjuoun/safe-ts/internal": ["../safe-ts/src/internal.ts"],
+			"@gjuoun/safe-ui": ["../safe-ui/src/index.ts"],
 			"nsh": ["../../apps/dsh-safe-demo/.nsh/types/nsh/index.d.ts"],
 			"nsh/*": ["../../apps/dsh-safe-demo/.nsh/types/nsh/*.d.ts"],
 			"*": ["../../apps/dsh-safe-demo/.nsh/types/*.d.ts"]

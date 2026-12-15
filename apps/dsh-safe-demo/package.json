@@ -7,6 +7,7 @@
 	"dependencies": {
 		"@gjuoun/safe-nsh": "workspace:*",
 		"@gjuoun/safe-ts": "workspace:*",
+		"@gjuoun/safe-ui": "workspace:*",
 		"tailwind-variants": "^4.1.0"
 	}
 }

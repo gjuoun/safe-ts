@@ -1,4 +1,4 @@
-import { type Mount, Outcome, Safe, task, watch } from "@gjuoun/safe-ts";
+import { Outcome, Safe } from "@gjuoun/safe-ts";
 import { type Ctx, closeCtx, deriveCtx, exec, isThenable } from "@gjuoun/safe-ts/internal";
 import {
 	currentCtx,
@@ -10,6 +10,7 @@ import {
 } from "./defer.ts";
 import { bindHost, currentHost, type Host } from "./host.ts";
 import { pendingSet } from "./pending.ts";
+import { type Mount, task, watch } from "./signal.ts";
 
 export type ChildValue = Node | string | number | null | undefined | false | readonly ChildValue[];
 

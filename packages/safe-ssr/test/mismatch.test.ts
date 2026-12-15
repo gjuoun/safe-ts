@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { signal } from "@gjuoun/safe-ts";
-import { Show } from "@gjuoun/safe-ui";
+import { Show, signal } from "@gjuoun/safe-ui";
 import { jsx } from "@gjuoun/safe-ui/jsx-runtime";
 import { Window } from "happy-dom";
 import { hydrate } from "../src/hydrate.ts";

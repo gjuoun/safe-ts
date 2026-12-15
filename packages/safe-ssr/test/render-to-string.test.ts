@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { signal } from "@gjuoun/safe-ts";
-import { component, Show } from "@gjuoun/safe-ui";
+import { component, Show, signal } from "@gjuoun/safe-ui";
 import { jsx } from "@gjuoun/safe-ui/jsx-runtime";
 import { renderToString } from "../src/render.ts";
 

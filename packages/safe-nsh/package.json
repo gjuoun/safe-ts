@@ -16,10 +16,12 @@
 		"check": "bun run scripts/check.ts"
 	},
 	"peerDependencies": {
-		"@gjuoun/safe-ts": "^0.3.1"
+		"@gjuoun/safe-ts": "^0.3.1",
+		"@gjuoun/safe-ui": "^0.5.1-beta.0"
 	},
 	"devDependencies": {
-		"@gjuoun/safe-ts": "workspace:*"
+		"@gjuoun/safe-ts": "workspace:*",
+		"@gjuoun/safe-ui": "workspace:*"
 	},
 	"license": "MIT"
 }
