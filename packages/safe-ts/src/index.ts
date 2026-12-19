@@ -1,10 +1,10 @@
 import pkg from "../package.json" with { type: "json" };
 import { catchTag, ops } from "./combinators.ts";
-import { defineErrors, renderError } from "./errors.ts";
+import { causeText, defineErrors, renderError } from "./errors.ts";
 
 export const VERSION: string = pkg.version;
 
-export const Errors = { define: defineErrors, render: renderError };
+export const Errors = { define: defineErrors, render: renderError, causeText };
 
 export const Pipe = { catchTag, ...ops } as const;
 

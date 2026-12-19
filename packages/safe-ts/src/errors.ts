@@ -44,7 +44,7 @@ const payloadMessage = (payload: unknown): string | undefined =>
 const payloadCause = (payload: unknown): unknown =>
 	typeof payload === "object" && payload !== null && "cause" in payload ? payload.cause : undefined;
 
-const causeText = (cause: unknown): string =>
+export const causeText = (cause: unknown): string =>
 	cause instanceof Error
 		? cause.message
 		: typeof cause === "object" && cause !== null && "message" in cause
